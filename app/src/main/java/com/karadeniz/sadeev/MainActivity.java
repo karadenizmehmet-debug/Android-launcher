@@ -522,6 +522,8 @@ public class MainActivity extends Activity {
 
     private View addTile() {
         FrameLayout tile = baseTile(TAG_ADD, "Uygulama ekle");
+        // Sıranın sonunda sağ tuşu üst şeride atlamasın
+        tile.setNextFocusRightId(tile.getId());
         tile.setBackgroundColor(Color.argb(70, 255, 255, 255));
         ImageView plus = new ImageView(this);
         plus.setImageResource(R.drawable.ios_arti);
@@ -541,6 +543,8 @@ public class MainActivity extends Activity {
     private FrameLayout baseTile(String tag, final String label) {
         final FrameLayout tile = new FrameLayout(this);
         tile.setTag(tag);
+        tile.setContentDescription(label);
+        tile.setId(View.generateViewId());
         tile.setFocusable(true);
         tile.setClickable(true);
         tile.setBackgroundColor(Color.parseColor("#2A2F36"));
