@@ -1,0 +1,49 @@
+>> kur=app/build/outputs/apk/release/app-release.apk
+CompletedProcess(args=['adb', 'install', '-r', '-g', 'app/build/outputs/apk/release/app-release.apk'], returncode=0, stdout='Performing Streamed Install\nSuccess\n', stderr='')
+>> sh=appops set com.karadeniz.sadeev REQUEST_INSTALL_PACKAGES allow
+
+>> sh=dumpsys package com.karadeniz.sadeev | grep versionCode
+    versionCode=1000 minSdk=21 targetSdk=34
+
+>> ac=com.karadeniz.sadeev/.MainActivity
+Starting: Intent { cmp=com.karadeniz.sadeev/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: com.karadeniz.sadeev/.MainActivity
+TotalTime: 1419
+WaitTime: 1421
+Complete
+
+>> bekle=25
+>> cek=gb-1
+>> agbc=gb
+>> sh=input keyevent 19
+
+>> agbc=odak
+>> tik=kurmak için OK
+tik kurmak için OK (408, 532)
+>> bekle=12
+>> cek=gb-2
+>> sh=dumpsys package com.karadeniz.sadeev | grep versionCode
+    versionCode=1000 minSdk=21 targetSdk=34
+
+>> tik=Update
+tik Update None
+>> tik=INSTALL
+tik INSTALL (1353, 643)
+>> bekle=12
+>> sh=dumpsys package com.karadeniz.sadeev | grep -E "versionCode|installerPackage"
+    versionCode=1004 minSdk=21 targetSdk=34
+    installerPackageName=com.karadeniz.sadeev
+
+>> ac=com.karadeniz.sadeev/.MainActivity
+Starting: Intent { cmp=com.karadeniz.sadeev/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: com.karadeniz.sadeev/.MainActivity
+TotalTime: 1120
+WaitTime: 1121
+Complete
+
+>> bekle=6
+>> cek=gb-3

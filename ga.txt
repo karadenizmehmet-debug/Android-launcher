@@ -1,0 +1,15 @@
+[96,68][239,122] Sade Ev |  | f=false
+[239,81][305,119]   v2.0 |  | f=false
+[1532,60][1620,148]  | Gece / gündüz | f=false
+[1628,60][1716,148]  | Paylaş | f=false
+[1724,60][1812,148]  | TV ayarları | f=false
+[96,192][684,251] 25 Aralık Cuma |  | f=false
+[96,251][684,467] 23:24 |  | f=false
+[172,511][644,554] Sürüm 2.0 hazır, kurmak için OK |  | f=false
+[80,673][1840,722] Settings |  | f=false
+[110,744][498,962]  | Settings | f=true
+[512,754][864,952]  | Live TV | f=false
+[896,754][1248,952]  | Google Play Store | f=false
+[1280,754][1632,952]  | YouTube | f=false
+[1664,754][1840,952]  | YouTube Music | f=false
+[1472,1019][1816,1052] © Mehmet Karadeniz, 2026-2027 |  | f=false
