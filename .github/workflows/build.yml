@@ -3,6 +3,7 @@ name: APK derle
 on:
   push:
     branches: [ main ]
+    paths-ignore: ['**.md', 'LICENSE', 'docs/**']
   workflow_dispatch:
 
 permissions:
@@ -23,11 +24,17 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Sürüm kodunu belirle
+        run: echo "SURUM_KODU=$((1000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+
       - name: APK derle
         run: gradle assembleRelease --no-daemon
 
       - name: APK adını düzenle
-        run: cp app/build/outputs/apk/release/app-release.apk SadeEv.apk
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk SadeEv.apk
+          AD=$(grep -oP "versionName '\K[^']+" app/build.gradle)
+          bash .github/araclar/surum-yaz.sh SadeEv.apk "$AD" "$SURUM_KODU" surum.json
 
       - uses: actions/upload-artifact@v4
         with:
@@ -40,5 +47,7 @@ jobs:
         with:
           tag_name: latest
           name: Sade Ev (son sürüm)
-          files: SadeEv.apk
+          files: |
+            SadeEv.apk
+            surum.json
           make_latest: true
