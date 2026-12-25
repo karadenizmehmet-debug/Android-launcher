@@ -411,32 +411,35 @@ public class MainActivity extends Activity {
             return;
         }
 
-        String focusedTag = null;
         View cur = getCurrentFocus();
         if (cur != null && cur.getTag() instanceof String) {
-            focusedTag = (String) cur.getTag();
+            wantedTag = (String) cur.getTag();
+        } else if (wantedTag == null && (requestFocus || cur == null)) {
+            wantedTag = "";
         }
+        refreshTiles();
 
-        row.removeAllViews();
-        List<String> favs = cleanFavorites();
-        for (int i = 0; i < favs.size(); i++) {
-            row.addView(appTile(favs.get(i)));
-        }
-        row.addView(addTile());
-
-        View target = null;
-        if (focusedTag != null) target = row.findViewWithTag(focusedTag);
-        if (target == null && (requestFocus || cur == null)) target = row.getChildAt(0);
-        if (target != null) {
-            final View t = target;
-            t.post(new Runnable() {
-                @Override
-                public void run() {
-                    t.requestFocus();
-                }
-            });
-        }
+        // Kutucuklar yerleştikten sonra odakla. Hedef o anda aranır: art arda gelen uygulama
+        // bildirimleri satırı yeniden kurduğunda eski, kaldırılmış kutucuğa odak verilmesin.
+        handler.removeCallbacks(focusWanted);
+        if (wantedTag != null) handler.post(focusWanted);
     }
+
+    private String wantedTag;
+    private final Runnable focusWanted = new Runnable() {
+        @Override
+        public void run() {
+            if (panel != null || wantedTag == null) return;
+            View t = row.findViewWithTag(wantedTag);
+            if (t == null) t = row.getChildAt(0);
+            if (t != null && t.getWidth() == 0) {
+                handler.postDelayed(this, 16);
+                return;
+            }
+            wantedTag = null;
+            if (t != null) t.requestFocus();
+        }
+    };
 
     private void focusFirstTile() {
         if (row != null && row.getChildCount() > 0) {
