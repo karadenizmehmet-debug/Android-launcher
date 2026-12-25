@@ -354,7 +354,7 @@ public class MainActivity extends Activity {
         // Odak görünmez olacak düğmede kalmasın
         if (!show && updateChip.hasFocus()) focusFirstTile();
         updateChip.setVisibility(show ? View.VISIBLE : View.GONE);
-        updateText.setText(a == Guncelleyici.Asama.HAZIR ? text + ", kurmak için OK" : text);
+        updateText.setText(a == Guncelleyici.Asama.HAZIR ? (text.endsWith("hazır") ? text + ", kurmak için OK" : text) : text);
     }
 
     private FrameLayout roundButton(final ImageView icon, int iconRes, final String label, View.OnClickListener click) {
