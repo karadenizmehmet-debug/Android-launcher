@@ -205,9 +205,11 @@ public class MainActivity extends Activity {
         headerPill.setOrientation(LinearLayout.HORIZONTAL);
         headerPill.setGravity(Gravity.CENTER_VERTICAL);
         headerPill.setPadding(dp(6), dp(6), dp(2), dp(6));
+        headerPill.setClipChildren(false);
+        headerPill.setClipToPadding(false);
 
         themeIcon = new ImageView(this);
-        headerPill.addView(roundButton(themeIcon, night ? R.drawable.ic_sun : R.drawable.ic_moon,
+        headerPill.addView(roundButton(themeIcon, night ? R.drawable.ios_gunes : R.drawable.ios_ay,
                 "Gece / gündüz", new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
@@ -216,14 +218,14 @@ public class MainActivity extends Activity {
                         applyTheme();
                     }
                 }));
-        headerPill.addView(roundButton(new ImageView(this), R.drawable.ic_share, "Paylaş",
+        headerPill.addView(roundButton(new ImageView(this), R.drawable.ios_paylas, "Paylaş",
                 new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
                         shareApp();
                     }
                 }));
-        headerPill.addView(roundButton(new ImageView(this), R.drawable.ic_settings, "TV ayarları",
+        headerPill.addView(roundButton(new ImageView(this), R.drawable.ios_ayar, "TV ayarları",
                 new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
@@ -291,8 +293,8 @@ public class MainActivity extends Activity {
         shelf = new LinearLayout(this);
         shelf.setOrientation(LinearLayout.VERTICAL);
         shelf.setPadding(0, dp(14), 0, dp(6));
-        shelf.setClipChildren(false);
-        shelf.setClipToPadding(false);
+        // Kayan kutucuklar rafın yuvarlak köşesinden taşmasın
+        shelf.setClipToOutline(true);
 
         focusedName = shadowText("", 18, true);
         focusedName.setPadding(dp(28), 0, 0, 0);
@@ -332,7 +334,7 @@ public class MainActivity extends Activity {
 
     private void applyTheme() {
         wallpaper.setImageResource(night ? R.drawable.wall_night : R.drawable.wall_day);
-        themeIcon.setImageResource(night ? R.drawable.ic_sun : R.drawable.ic_moon);
+        themeIcon.setImageResource(night ? R.drawable.ios_gunes : R.drawable.ios_ay);
         headerPill.setBackground(glass(dp(30)));
         shelf.setBackground(glass(dp(34)));
     }
@@ -522,7 +524,7 @@ public class MainActivity extends Activity {
         FrameLayout tile = baseTile(TAG_ADD, "Uygulama ekle");
         tile.setBackgroundColor(Color.argb(70, 255, 255, 255));
         ImageView plus = new ImageView(this);
-        plus.setImageResource(R.drawable.ic_add);
+        plus.setImageResource(R.drawable.ios_arti);
         plus.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
         tile.addView(plus, new FrameLayout.LayoutParams(dp(40), dp(40), Gravity.CENTER));
         // + kutucuğu diğerlerinden dar olsun.
@@ -619,15 +621,17 @@ public class MainActivity extends Activity {
     }
 
     private void closePanel() {
-        root.removeView(panel);
-        panel = null;
-        headerPill.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+        // Önce odağı rafa taşı, sonra paneli kaldır: yoksa sistem odağı üst şeride verir
         shelf.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
-        updateChip.setFocusable(true);
         View back = panelReturn != null && panelReturn.getTag() != null
                 ? row.findViewWithTag(panelReturn.getTag()) : null;
         if (back != null) back.requestFocus();
         else focusFirstTile();
+        root.removeView(panel);
+        panel = null;
+        panelReturn = null;
+        headerPill.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+        updateChip.setFocusable(true);
     }
 
     private TextView panelText(String s, int sp, boolean bold) {

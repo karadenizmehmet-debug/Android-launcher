@@ -35,7 +35,7 @@ jobs:
           profile: tv_1080p
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: python3 .github/araclar/ekran.py 'kur=app/build/outputs/apk/release/app-release.apk' 'ac=com.karadeniz.sadeev/.MainActivity' 'cek=1' 'sh=input keyevent 22' 'cek=2' 'sh=input keyevent 82' 'cek=3-menu' 'sh=input keyevent 20' 'sh=input keyevent 23' 'cek=4-tasindi' 'sh=input keyevent 4' 'cek=5' 'sh=input keyevent 19' 'cek=6-ust' 'sh=input keyevent 23' 'cek=7-tema' 'sh=input keyevent 20' 'sh=input keyevent 22' 'sh=input keyevent 22' 'sh=input keyevent 22' 'sh=input keyevent 22' 'sh=input keyevent 22' 'sh=input keyevent 22' 'sh=input keyevent 22' 'sh=input keyevent 23' 'cek=8-secici' 'agac=agac' > ekran/tv.log 2>&1
+          script: python3 .github/araclar/ekran.py 'kur=app/build/outputs/apk/release/app-release.apk' 'ac=com.karadeniz.sadeev/.MainActivity' 'cek=1' 'sh=input keyevent 22' 'cek=2' 'sh=input keyevent 82' 'cek=3-menu' 'sh=input keyevent 20' 'sh=input keyevent 23' 'cek=4-tasindi' 'sh=input keyevent 4' 'cek=5' 'agac=agac5' 'sh=input keyevent 19' 'cek=6-ust' 'sh=input keyevent 23' 'cek=7-tema' 'sh=input keyevent 20' 'sh=input keyevent 22' 'sh=input keyevent 22' 'sh=input keyevent 22' 'sh=input keyevent 22' 'sh=input keyevent 22' 'sh=input keyevent 22' 'sh=input keyevent 22' 'sh=input keyevent 22' 'sh=input keyevent 22' 'sh=input keyevent 23' 'cek=8-secici' 'sh=input keyevent 23' 'sh=input keyevent 20' 'cek=9-secici' 'agac=agac' > ekran/tv.log 2>&1
       - name: sonucu gonder
         if: always()
         run: |
