@@ -1632,6 +1632,7 @@ public class MainActivity extends Activity {
             phone = new TelefondanAl(this, new TelefondanAl.Dinleyici() {
                 @Override
                 public void geldi() {
+                    reached[0] = true;
                     count[0]++;
                     status.setText(count[0] + " fotoğraf geldi");
                 }
