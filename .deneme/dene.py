@@ -30,13 +30,12 @@ def odak():
     x=dok();n=[q for q in re.findall(r'<node [^>]*>',x) if 'focused="true"' in q]
     print('odak',[(re.search(r'content-desc="([^"]*)"',q)[1],re.search(r' text="([^"]*)"',q)[1]) for q in n])
 S='com.karadeniz.sadeev'
-ac();time.sleep(8);odak();g('muzik-yok')
-print(sh(f'am startservice -n {S}/.SahteMuzik'));time.sleep(4);g('izinsiz')
-k(19);odak();k(21,21,21);odak();g('izinsiz-kapak');k(23);time.sleep(1);g('izin-paneli');k(23);time.sleep(4);g('izin-ekrani')
-print(sh('dumpsys activity activities | grep -i resumed'))
-ac();print(sh(f'cmd notification allow_listener {S}/.MedyaErisimi'));time.sleep(4);g('izinli')
-k(20);odak();k(19);odak();k(21,21,21);odak();g('kapak-odak');k(22);odak();k(22);odak();g('duraklat-odak')
-k(23);time.sleep(2);g('duraklatildi');k(22);odak();k(22);odak();k(23);time.sleep(2);g('sonraki')
-k(21,23);time.sleep(2);g('devam');k(19);odak();k(20);odak();k(20);odak()
-print(sh('pidof com.karadeniz.sadeev:sahte'));sh('kill $(pidof com.karadeniz.sadeev:sahte)')
-sh(f'am stopservice -n {S}/.SahteMuzik');time.sleep(3);g('bitti');odak()
+
+sh(f'cmd notification allow_listener {S}/.MedyaErisimi');sh(f'am startservice -n {S}/.SahteMuzik')
+ac();time.sleep(8);k(19);odak();g('kart')
+bas('Arka plan');bas('Telefondan gönder');time.sleep(2);g('qr')
+u=re.search(r'http://([\d.]+):(\d+)/(\w+)',dok());print(u and u[0]);print(sh('ip -4 addr | grep inet'))
+print(sh('dumpsys wifi | grep -i telefondan'))
+time.sleep(20);g('ipucu')
+print(sh(f"(printf 'GET /{u[3]} HTTP/1.1\\r\\nHost: tv\\r\\n\\r\\n'; sleep 2) | nc {u[1]} {u[2]} | head -c 300"));g('baglandi')
+k(4);time.sleep(1);print('kapaninca:',sh('dumpsys wifi | grep -i telefondan | head -5'));g('kapandi')
