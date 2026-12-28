@@ -35,11 +35,16 @@ S='com.karadeniz.sadeev'
 
 def ses(ad): print(ad,re.findall(r'state=PlaybackState \{state=(\d)',sh('dumpsys media_session')))
 E=f'am start -n {S}/.SahteEkran'
+
+E=f'am start -n {S}/.SahteEkran';U=f'am start -n {S}/.UsttekiEkran'
+def on(): print(sh('dumpsys activity activities | grep -iE "mResumedActivity"').strip())
+sh(f'settings put secure enabled_accessibility_services {S}/{S}.HomeTusu');sh('settings put secure accessibility_enabled 1')
 ac();time.sleep(6)
 for ad in ('izinsiz','izinli'):
     if ad=='izinli': sh(f'cmd notification allow_listener {S}/.MedyaErisimi');time.sleep(2)
-    sh(E);time.sleep(3);ses(ad+' uygulamada');ac();time.sleep(2);ses(ad+' ana ekranda');g(ad)
-    sh(E);time.sleep(3);sh('input keyevent 127');time.sleep(2);ses(ad+' elle duraklatildi');ac();time.sleep(3);ses(ad+' sonra ana ekranda');g(ad+'-durmus')
-print(sh('logcat -d -s SAHTE'))
-bas('Arka plan');bas('Telefondan gönder');time.sleep(6);g('qr');print(sh('cat /proc/net/arp | wc -l'))
-k(4);k(4);k(4);time.sleep(1);ac();bas('Google Play',True);g('menu')
+    sh(E);time.sleep(3);sh('input keyevent 126');time.sleep(1);ses(ad+' uygulamada');sh('logcat -c')
+    print(subprocess.run('adb emu event send EV_KEY:KEY_HOME:1 EV_KEY:KEY_HOME:0',shell=True,capture_output=True,text=True).stdout);time.sleep(4);on();g(ad+'-gercek-home')
+    sh(U);time.sleep(4);on();ses(ad+' ustte');print('durdu mu:',sh('logcat -d -s SAHTE'));g(ad+'-ustte')
+k(19);odak();k(22);k(22);odak();k(23);time.sleep(2);ses('karttan duraklat');k(23);time.sleep(2);ses('karttan devam')
+sh('am start -a android.settings.SETTINGS');time.sleep(3);print(sh('logcat -d -s SAHTE'));ses('baska uygulama');print(sh('dumpsys activity activities | grep -c UsttekiEkran'))
+ac();time.sleep(3);g('sonra')

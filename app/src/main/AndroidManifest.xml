@@ -77,8 +77,8 @@
 
         <!-- Müzik çalarken Home'a basılınca: alttaki uygulama durmasın diye saydam pencere -->
         <activity
-            android:name=".UsttekiEkran"
-            android:exported="false"
+            android:name=".UsttekiEkran" android:permission="android.permission.DUMP"
+            android:exported="true"
             android:launchMode="singleTask"
             android:taskAffinity="com.karadeniz.sadeev.ustteki"
             android:theme="@style/Ustteki"
