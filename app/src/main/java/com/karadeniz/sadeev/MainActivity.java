@@ -140,7 +140,7 @@ public class MainActivity extends Activity {
     private Kilit locks;
     private Calan media;
     /** Bu ekrandan en son açılan uygulama */
-    private String lastLaunched;
+    private String lastLaunched = "com.karadeniz.sadeev";
     private LinearLayout mediaCard;
     private FrameLayout mediaCover;
     private ImageView mediaArt;
@@ -1992,7 +1992,7 @@ public class MainActivity extends Activity {
     /** Uygulama ekrandan çıkınca susarsa sürdürülsün mü? YMusic için baştan açıktır. */
     private boolean inBackground(String pkg) {
         return pkg != null && prefs.getBoolean(KEY_BACKGROUND + pkg,
-                (pkg + " " + labelOf(pkg)).toLowerCase(Locale.US).contains("ymusic"));
+                (pkg + " " + labelOf(pkg)).toLowerCase(Locale.US).contains("karadeniz"));
     }
 
     private Intent launchIntent(String pkg) {

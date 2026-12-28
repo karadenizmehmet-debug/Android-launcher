@@ -32,26 +32,14 @@ def odak():
 S='com.karadeniz.sadeev'
 
 
-P='/data/local/tmp/'
-subprocess.run(['adb','push','app/src/main/res/drawable-nodpi/duvar_gol.jpg',P+'a.jpg']);subprocess.run(['adb','push','app/src/main/res/drawable-nodpi/duvar_kumul.jpg',P+'b.jpg'])
-ac();time.sleep(6)
-bas('Arka plan');bas('Telefondan gönder');time.sleep(2)
-u=re.search(r'http://([\d.]+):(\d+)/(\w+)',dok())
-for f in 'ab':
-    n=sh(f'stat -c %s {P}{f}.jpg').strip()
-    print(sh(f"(printf 'POST /{u[3]}/yukle HTTP/1.1\\r\\nContent-Length: {n}\\r\\n\\r\\n'; cat {P}{f}.jpg; sleep 4) | nc {u[1]} {u[2]} | head -1"))
 
-g('geldi');bas('Bitti');time.sleep(1)
-bas('Hazır olanlar');bas('Kutup',True);g('secim');bas('Deniz');bas('Yıldızlı');bas('Yıldızlı');g('iki-secili')
-bas('Yüklenenler');bas('28 Aralık');g('yuklenen-secili')
-k(4);k(4);time.sleep(1);g('sure');bas('1 dakika');g('sure2');k(4,4);time.sleep(1);g('serit')
-bas('Yüklenenler');bas('28 Aralık',True);g('foto-menu');k(4,4);k(4,4);time.sleep(1);g('ana')
-print(sh('dumpsys activity activities | grep -i mResumed'))
-# kumandayla uzun basış
-ac();k(21);k(21,21);k(19);k(22,22,22);odak()
-for q in range(4):
-    if 'content-desc="Arka plan" checkable="false" checked="false" clickable="true" enabled="true" focusable="true" focused="true"' in dok(): break
-    k(21);odak()
-k(23);time.sleep(1);odak();sh('input keyevent --longpress 23');time.sleep(1);odak();g('kumanda-secim');k(22,23);g('kumanda-secim2');k(4);time.sleep(1);g('bitti');k(4);time.sleep(1)
-for q in range(4):
-    g(f'sira{q}');time.sleep(60)
+def ses(ad): print(ad,re.findall(r'state=PlaybackState \{state=(\d)',sh('dumpsys media_session')))
+E=f'am start -n {S}/.SahteEkran'
+ac();time.sleep(6)
+for ad in ('izinsiz','izinli'):
+    if ad=='izinli': sh(f'cmd notification allow_listener {S}/.MedyaErisimi');time.sleep(2)
+    sh(E);time.sleep(3);ses(ad+' uygulamada');ac();time.sleep(2);ses(ad+' ana ekranda');g(ad)
+    sh(E);time.sleep(3);sh('input keyevent 127');time.sleep(2);ses(ad+' elle duraklatildi');ac();time.sleep(3);ses(ad+' sonra ana ekranda');g(ad+'-durmus')
+print(sh('logcat -d -s SAHTE'))
+bas('Arka plan');bas('Telefondan gönder');time.sleep(6);g('qr');print(sh('cat /proc/net/arp | wc -l'))
+k(4);k(4);k(4);time.sleep(1);ac();bas('Google Play',True);g('menu')

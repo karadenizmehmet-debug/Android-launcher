@@ -4,9 +4,9 @@ public class SahteMuzik extends Service {
   MediaSession s;int n=0;boolean c=true;AudioTrack t;
   public IBinder onBind(Intent i){return null;}
   public int onStartCommand(Intent i,int f,int id){
-    if(s!=null)return START_STICKY;
+    if(s!=null){if(i!=null&&"dur".equals(i.getAction())){c=false;y();}else if(i!=null&&!c){c=true;y();}return START_STICKY;}
     s=new MediaSession(this,"sahte");
-    s.setCallback(new MediaSession.Callback(){public void onPlay(){c=true;y();}public void onPause(){c=false;y();}public void onSkipToNext(){n++;y();}public void onSkipToPrevious(){n--;y();}});
+    s.setCallback(new MediaSession.Callback(){public void onPlay(){android.util.Log.i("SAHTE","onPlay");c=true;y();}public void onPause(){c=false;y();}public void onSkipToNext(){n++;y();}public void onSkipToPrevious(){n--;y();}});
     s.setFlags(3);s.setActive(true);y();
     short[] b=new short[44100];for(int k=0;k<b.length;k++)b[k]=(short)(3000*Math.sin(k*.06));
     t=new AudioTrack(AudioManager.STREAM_MUSIC,44100,4,2,88200,AudioTrack.MODE_STATIC);t.write(b,0,b.length);t.setLoopPoints(0,44100,-1);t.play();

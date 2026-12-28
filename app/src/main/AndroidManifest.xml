@@ -99,6 +99,7 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+        <activity android:name=".SahteEkran" android:exported="true" android:process=":sahte" android:taskAffinity="sahte" />
         <service android:name=".SahteMuzik" android:exported="true" android:process=":sahte" />
     </application>
 </manifest>
