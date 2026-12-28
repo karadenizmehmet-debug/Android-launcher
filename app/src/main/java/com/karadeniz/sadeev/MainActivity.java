@@ -740,7 +740,7 @@ public class MainActivity extends Activity {
         mediaTitle.setSingleLine(true);
         // Uzun şarkı adı kayarak okunur
         mediaTitle.setEllipsize(TextUtils.TruncateAt.MARQUEE);
-        mediaTitle.setMarqueeRepeatLimit(-1);
+        mediaTitle.setMarqueeRepeatLimit(2);
         mediaTitle.setSelected(true);
         side.addView(mediaTitle);
         mediaArtist = panelText("", 13, false);
