@@ -57,10 +57,12 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -75,10 +77,12 @@ public class MainActivity extends Activity {
     private static final String KEY_SLIDE_MIN = "sira_dakika";
     private static final String KEY_SLIDE_FROM = "sira_kaynak";
     private static final String KEY_SLIDE_AT = "sira_son";
+    private static final String KEY_SLIDE_PICKS = "sira_secilen";
     private static final String KEY_INBOX = "gelenleri_al";
     private static final int ASK_PHOTOS = 7;
     private static final int[] SLIDE_MIN = {0, 1, 5, 10, 15, 30, 60, 120, 180, 360, 720, 1440};
-    private static final String[] SLIDE_FROM = {"Hepsi", "Hazır olanlar", "Yüklenenler"};
+    private static final String[] SLIDE_FROM = {"Hepsi", "Hazır olanlar", "Yüklenenler", "Seçtiklerim"};
+    private static final int FROM_PICKS = 3;
     private static final String TAG_ADD = "__add__";
     private static final int FIRST_RUN_APP_COUNT = 10;
 
@@ -575,9 +579,50 @@ public class MainActivity extends Activity {
     private List<String> slideList() {
         int from = prefs.getInt(KEY_SLIDE_FROM, 0);
         List<String> l = new ArrayList<>();
+        if (from == FROM_PICKS) {
+            // Silinmiş fotoğraflar kendiliğinden düşer
+            Set<String> p = picks();
+            for (String f : Fotograflar.listele(this)) if (p.contains(FILE_PREFIX + f)) l.add(FILE_PREFIX + f);
+            if (p.contains("")) l.add("");
+            for (Object[] w : WALLS) if (p.contains((String) w[0])) l.add((String) w[0]);
+            return l;
+        }
         if (from != 1) for (String f : Fotograflar.listele(this)) l.add(FILE_PREFIX + f);
         if (from != 2) for (Object[] w : WALLS) l.add((String) w[0]);
         return l;
+    }
+
+    private Set<String> picks() {
+        return new HashSet<>(prefs.getStringSet(KEY_SLIDE_PICKS, Collections.<String>emptySet()));
+    }
+
+    /** Görseli sıraya ekler ya da çıkarır; eklendiyse true döner. */
+    private boolean togglePick(String id) {
+        Set<String> p = picks();
+        boolean add = p.add(id);
+        if (!add) p.remove(id);
+        prefs.edit().putStringSet(KEY_SLIDE_PICKS, p).apply();
+        return add;
+    }
+
+    /** Seçim bitince sıra yalnız seçilenlerle döner; süre seçilmemişse sorulur. */
+    private void finishPicking() {
+        boolean uploads = uploadsOpen;
+        if (picks().isEmpty()) {
+            if (prefs.getInt(KEY_SLIDE_FROM, 0) == FROM_PICKS) prefs.edit().putInt(KEY_SLIDE_FROM, 0).apply();
+            showWallpapers(uploads, false);
+            return;
+        }
+        prefs.edit().putInt(KEY_SLIDE_FROM, FROM_PICKS).apply();
+        int min = prefs.getInt(KEY_SLIDE_MIN, 0);
+        if (min == 0) {
+            showSlide();
+            return;
+        }
+        List<String> l = slideList();
+        if (!l.isEmpty() && !l.contains(prefs.getString(KEY_WALL, ""))) chooseWallpaper(l.get(0));
+        toast(l.size() + " görsel sırayla değişecek: " + minutes(min));
+        showWallpapers(uploads, false);
     }
 
     private void slideIfDue() {
@@ -1341,11 +1386,17 @@ public class MainActivity extends Activity {
     }
 
     /** Arka plan şeridi: ekranın altında durur, fotoğrafın kendisi görünür kalır. */
-    private void showWallpapers(final boolean uploads, boolean focusTab) {
+    private void showWallpapers(boolean uploads, boolean focusTab) {
+        showWallpapers(uploads, focusTab, false, null);
+    }
+
+    /** picking açıkken OK, arka planı değiştirmez; görseli sıraya ekler ya da çıkarır. */
+    private void showWallpapers(final boolean uploads, boolean focusTab, final boolean picking, String focusId) {
         if (panel != null) root.removeView(panel);
         else panelReturn = getCurrentFocus();
         leavePanel();
         uploadsOpen = uploads;
+        if (picking) panelBack = this::finishPicking;
         shelf.setAlpha(0f);
 
         FrameLayout shade = new FrameLayout(this);
@@ -1359,15 +1410,21 @@ public class MainActivity extends Activity {
         LinearLayout tabs = new LinearLayout(this);
         tabs.setGravity(Gravity.CENTER_VERTICAL);
         tabs.setPadding(dp(48), 0, dp(48), 0);
-        View presetTab = chip("Hazır olanlar", !uploads, () -> showWallpapers(false, true));
-        View uploadTab = chip("Yüklenenler (" + files.size() + ")", uploads, () -> showWallpapers(true, true));
+        View presetTab = chip("Hazır olanlar", !uploads, () -> showWallpapers(false, true, picking, null));
+        View uploadTab = chip("Yüklenenler (" + files.size() + ")", uploads, () -> showWallpapers(true, true, picking, null));
         tabs.addView(presetTab);
         tabs.addView(uploadTab);
         tabs.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
-        if (uploads) tabs.addView(chip("Gelen dosyaları al: " + (inboxOn() ? "Açık" : "Kapalı"), false, this::toggleInbox));
+        final TextView done = (TextView) chip("", true, this::finishPicking);
         View send = chip("Telefondan gönder", false, () -> showPhone(this::showUploads));
-        tabs.addView(send);
-        tabs.addView(chip("Sırayla değiştir: " + minutes(prefs.getInt(KEY_SLIDE_MIN, 0)), false, this::showSlide));
+        if (picking) {
+            done.setText("Bitti, " + picks().size() + " görsel seçili");
+            tabs.addView(done);
+        } else {
+            if (uploads) tabs.addView(chip("Gelen dosyaları al: " + (inboxOn() ? "Açık" : "Kapalı"), false, this::toggleInbox));
+            tabs.addView(send);
+            tabs.addView(chip("Sırayla değiştir: " + minutes(prefs.getInt(KEY_SLIDE_MIN, 0)), false, this::showSlide));
+        }
         strip.addView(tabs);
 
         name.setPadding(dp(48), dp(14), dp(48), 0);
@@ -1377,6 +1434,9 @@ public class MainActivity extends Activity {
         thumbs.setClipToPadding(false);
         thumbs.setPadding(dp(48), dp(12), dp(36), dp(14));
         String chosen = prefs.getString(KEY_WALL, "");
+        String start = focusId != null ? focusId : chosen;
+        final TextView counter = picking ? done : null;
+        String hint = picking ? "" : uploads ? ", seçenekler için OK'a uzun bas" : ", sıraya eklemek için OK'a uzun bas";
         List<ImageView> marks = new ArrayList<>();
         View first = null;
         if (uploads) {
@@ -1384,24 +1444,26 @@ public class MainActivity extends Activity {
             SimpleDateFormat day = new SimpleDateFormat("d MMMM HH:mm", TR);
             for (final String f : files) {
                 final String label = day.format(new Date(Fotograflar.dosya(this, f).lastModified()));
-                View v = thumb(marks, name, FILE_PREFIX + f, label + ", silmek için OK'a uzun bas",
-                        BitmapFactory.decodeFile(Fotograflar.kucuk(this, f).getPath()), chosen);
-                v.setOnLongClickListener(x -> {
-                    confirmDelete(f, label);
+                View v = thumb(marks, name, FILE_PREFIX + f, label + hint,
+                        BitmapFactory.decodeFile(Fotograflar.kucuk(this, f).getPath()), chosen, counter);
+                if (!picking) v.setOnLongClickListener(x -> {
+                    showPhotoMenu(f, label);
                     return true;
                 });
                 thumbs.addView(v);
-                if (chosen.equals(FILE_PREFIX + f)) first = v;
+                if (start.equals(FILE_PREFIX + f)) first = v;
             }
         } else {
-            thumbs.addView(thumb(marks, name, "", "Gece dalgaları", resThumb(R.drawable.wall_night, 4), chosen));
+            thumbs.addView(pickable(picking, "", thumb(marks, name, "", "Gece dalgaları" + hint,
+                    resThumb(R.drawable.wall_night, 4), chosen, counter)));
             for (Object[] w : WALLS) {
-                View v = thumb(marks, name, (String) w[0], (String) w[1], resThumb((Integer) w[3], 1), chosen);
+                View v = pickable(picking, (String) w[0], thumb(marks, name, (String) w[0], w[1] + hint,
+                        resThumb((Integer) w[3], 1), chosen, counter));
                 thumbs.addView(v);
-                if (w[0].equals(chosen)) first = v;
+                if (w[0].equals(start)) first = v;
             }
         }
-        if (first == null) first = thumbs.getChildCount() > 0 ? thumbs.getChildAt(0) : send;
+        if (first == null) first = thumbs.getChildCount() > 0 ? thumbs.getChildAt(0) : picking ? done : send;
         HorizontalScrollView scroll = new HorizontalScrollView(this);
         scroll.setHorizontalScrollBarEnabled(false);
         scroll.setFocusable(false);
@@ -1464,8 +1526,31 @@ public class MainActivity extends Activity {
         return t;
     }
 
+    /** Hazır görselde uzun basış, o görseli seçerek seçim kipini açar. */
+    private View pickable(boolean picking, final String id, View v) {
+        if (!picking) v.setOnLongClickListener(x -> {
+            startPicking(false, id);
+            return true;
+        });
+        return v;
+    }
+
+    private void startPicking(boolean uploads, String id) {
+        if (id != null && !picks().contains(id)) togglePick(id);
+        showWallpapers(uploads, false, true, id);
+    }
+
+    private void showPhotoMenu(String file, String label) {
+        LinearLayout list = openPanel("Fotoğraf", label);
+        panelBack = this::showUploads;
+        list.addView(panelRow(getDrawable(R.drawable.ios_onay), true, "Sıra için seç",
+                () -> startPicking(true, FILE_PREFIX + file)));
+        list.addView(panelRow(getDrawable(R.drawable.ios_cop), true, "Sil", () -> confirmDelete(file, label)));
+        list.getChildAt(0).requestFocus();
+    }
+
     private View thumb(final List<ImageView> marks, final TextView name, final String id, final String label,
-                       Bitmap image, String chosen) {
+                       Bitmap image, String chosen, final TextView counter) {
         final FrameLayout v = new FrameLayout(this);
         v.setContentDescription(label);
         v.setFocusable(true);
@@ -1476,7 +1561,7 @@ public class MainActivity extends Activity {
         img.setImageBitmap(image);
         img.setScaleType(ImageView.ScaleType.CENTER_CROP);
         v.addView(img);
-        final ImageView mark = mark(id.equals(chosen));
+        final ImageView mark = mark(counter != null ? picks().contains(id) : id.equals(chosen));
         mark.setBackground(roundRect(Color.argb(190, 15, 27, 46), 0, dp(11)));
         mark.setPadding(dp(4), dp(4), dp(4), dp(4));
         FrameLayout.LayoutParams mlp = new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP | Gravity.END);
@@ -1484,6 +1569,11 @@ public class MainActivity extends Activity {
         v.addView(mark, mlp);
         marks.add(mark);
         v.setOnClickListener(x -> {
+            if (counter != null) {
+                mark.setVisibility(togglePick(id) ? View.VISIBLE : View.INVISIBLE);
+                counter.setText("Bitti, " + picks().size() + " görsel seçili");
+                return;
+            }
             for (ImageView m : marks) m.setVisibility(m == mark ? View.VISIBLE : View.INVISIBLE);
             chooseWallpaper(id);
         });
@@ -1524,6 +1614,7 @@ public class MainActivity extends Activity {
         list.addView(panelRow(getDrawable(R.drawable.ios_solok), true, "Vazgeç", this::showUploads));
         list.addView(panelRow(getDrawable(R.drawable.ios_cop), true, "Sil", () -> {
             Fotograflar.sil(this, file);
+            if (picks().contains(FILE_PREFIX + file)) togglePick(FILE_PREFIX + file);
             if (prefs.getString(KEY_WALL, "").equals(FILE_PREFIX + file)) chooseWallpaper("");
             showUploads();
         }));
@@ -1591,6 +1682,8 @@ public class MainActivity extends Activity {
             prefs.edit().putInt(KEY_SLIDE_FROM, (from + 1) % SLIDE_FROM.length).apply();
             showSlide();
         }));
+        list.addView(panelRow(getDrawable(R.drawable.ios_onay), true, "Görselleri seç (" + picks().size() + ")",
+                () -> startPicking(false, null)));
         int now = prefs.getInt(KEY_SLIDE_MIN, 0);
         final List<ImageView> marks = new ArrayList<>();
         for (final int m : SLIDE_MIN) {
@@ -1599,7 +1692,8 @@ public class MainActivity extends Activity {
             LinearLayout r = panelRow(getDrawable(R.drawable.ios_saat), true, minutes(m), () -> {
                 prefs.edit().putInt(KEY_SLIDE_MIN, m).putLong(KEY_SLIDE_AT, System.currentTimeMillis()).apply();
                 for (ImageView i : marks) i.setVisibility(i == mark ? View.VISIBLE : View.INVISIBLE);
-                if (m > 0 && slideList().isEmpty()) toast("Yüklenen fotoğraf yok, önce telefondan gönder");
+                if (m > 0 && slideList().isEmpty()) toast(prefs.getInt(KEY_SLIDE_FROM, 0) == FROM_PICKS
+                        ? "Önce Görselleri seç'ten seçim yap" : "Yüklenen fotoğraf yok, önce telefondan gönder");
             });
             r.addView(mark, new LinearLayout.LayoutParams(dp(18), dp(18)));
             list.addView(r);
