@@ -9,6 +9,11 @@ package com.karadeniz.sadeev;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.net.ConnectivityManager;
+import android.net.LinkAddress;
+import android.net.LinkProperties;
+import android.net.wifi.WifiManager;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 
@@ -41,6 +46,9 @@ final class TelefondanAl {
     interface Dinleyici {
         /** Ana iş parçacığında çağrılır. */
         void geldi();
+
+        /** Telefon sayfayı açtı. */
+        void baglandi();
     }
 
     private final Context c;
@@ -50,15 +58,23 @@ final class TelefondanAl {
     private final String anahtar = String.format(Locale.US, "%08x", new SecureRandom().nextInt());
     private final ServerSocket kapi;
     private final String adres;
+    private final WifiManager.WifiLock uyanik;
+    private final WifiManager.MulticastLock yayin;
     private volatile boolean kapali;
 
     TelefondanAl(Context c, Dinleyici d) throws IOException {
         this.c = c.getApplicationContext();
         this.dinleyici = d;
-        InetAddress ip = evAgi();
+        InetAddress ip = evAgi(this.c);
         if (ip == null) throw new IOException("ağ yok");
         kapi = new ServerSocket(0, 8, ip);
         adres = "http://" + ip.getHostAddress() + ":" + kapi.getLocalPort() + "/" + anahtar;
+        // Wi-Fi güç tasarrufundayken TV, telefonun adres sorgularını kaçırıp ulaşılamaz görünebilir
+        WifiManager w = (WifiManager) this.c.getSystemService(Context.WIFI_SERVICE);
+        uyanik = w == null ? null : w.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "telefondan-al");
+        yayin = w == null ? null : w.createMulticastLock("telefondan-al");
+        if (uyanik != null) uyanik.acquire();
+        if (yayin != null) yayin.acquire();
         new Thread(this::dinle, "telefondan-al").start();
     }
 
@@ -68,6 +84,8 @@ final class TelefondanAl {
 
     void kapat() {
         kapali = true;
+        if (uyanik != null && uyanik.isHeld()) uyanik.release();
+        if (yayin != null && yayin.isHeld()) yayin.release();
         try {
             kapi.close();
         } catch (IOException ignored) {
@@ -110,6 +128,9 @@ final class TelefondanAl {
                 }
             }
             if (istek[0].equals("GET") && istek[1].equals("/" + anahtar)) {
+                ana.post(() -> {
+                    if (!kapali) dinleyici.baglandi();
+                });
                 gonder(o, "200 OK", "text/html; charset=utf-8", sayfa());
             } else if (istek[0].equals("POST") && istek[1].equals("/" + anahtar + "/yukle") && boy > 0) {
                 try {
@@ -159,7 +180,18 @@ final class TelefondanAl {
         }
     }
 
-    private static InetAddress evAgi() throws IOException {
+    /** TV'nin internete çıktığı ağın adresi; Wi-Fi Direct gibi yan ağların adresi telefona verilmesin. */
+    private static InetAddress evAgi(Context c) throws IOException {
+        ConnectivityManager m = (ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE);
+        if (m != null && Build.VERSION.SDK_INT >= 23) {
+            LinkProperties p = m.getLinkProperties(m.getActiveNetwork());
+            if (p != null) {
+                for (LinkAddress l : p.getLinkAddresses()) {
+                    InetAddress a = l.getAddress();
+                    if (a instanceof Inet4Address && a.isSiteLocalAddress() && evdeMi(a)) return a;
+                }
+            }
+        }
         for (NetworkInterface n : Collections.list(NetworkInterface.getNetworkInterfaces())) {
             if (!n.isUp() || n.isLoopback() || n.isPointToPoint()) continue;
             for (InetAddress a : Collections.list(n.getInetAddresses())) {
@@ -167,6 +199,12 @@ final class TelefondanAl {
             }
         }
         return null;
+    }
+
+    /** VPN açıksa etkin ağ odur; onun adresine telefon ulaşamaz. */
+    private static boolean evdeMi(InetAddress a) throws IOException {
+        NetworkInterface n = NetworkInterface.getByInetAddress(a);
+        return n != null && !n.isPointToPoint();
     }
 
     /** İstek gövdesinin sonunda biter; yarım kalan gövdeyi hata sayar. */

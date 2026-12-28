@@ -660,6 +660,7 @@ public class MainActivity extends Activity {
         LinearLayout side = new LinearLayout(this);
         side.setOrientation(LinearLayout.VERTICAL);
         side.setClipChildren(false);
+        side.setClipToPadding(false);
         side.setPadding(dp(14), 0, 0, 0);
         mediaTitle = panelText("", 15, true);
         mediaTitle.setSingleLine(true);
@@ -1536,10 +1537,26 @@ public class MainActivity extends Activity {
         final int[] count = {0};
         final TextView status = panelText("Fotoğraf bekleniyor", 15, true);
         try {
-            phone = new TelefondanAl(this, () -> {
-                count[0]++;
-                status.setText(count[0] + " fotoğraf geldi");
+            final boolean[] reached = {false};
+            phone = new TelefondanAl(this, new TelefondanAl.Dinleyici() {
+                @Override
+                public void geldi() {
+                    count[0]++;
+                    status.setText(count[0] + " fotoğraf geldi");
+                }
+
+                @Override
+                public void baglandi() {
+                    reached[0] = true;
+                    if (count[0] == 0) status.setText("Telefon bağlandı, fotoğrafı seç");
+                }
             });
+            final TelefondanAl mine = phone;
+            handler.postDelayed(() -> {
+                if (phone != mine || reached[0]) return;
+                status.setText("Telefonda açılmıyor mu? İkisi de aynı Wi-Fi'da olsun, misafir ağı olmasın. "
+                        + "Telefonda VPN'i kapat, Chrome'a Yakındaki cihazlar iznini ver.");
+            }, 20000);
             ImageView qr = new ImageView(this);
             qr.setImageBitmap(phone.qr(dp(180)));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(180), dp(180));
