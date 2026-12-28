@@ -16,12 +16,16 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
 import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
 import android.graphics.Rect;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
@@ -57,6 +61,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -69,7 +74,9 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity {
 
     private static final String PREFS = "sadeev";
-    private static final String KEY_FAVS = "favs";
+    /** Satırların uygulamaları: ilk satır, ikinci satır */
+    private static final String[] KEY_FAVS = {"favs", "favs2"};
+    private static final String KEY_ROW2 = "ikinci_satir";
     private static final String KEY_INIT = "init";
     private static final String KEY_WALL = "duvar";
     /** Yüklenen fotoğraf seçiliyse KEY_WALL bu ekle başlar. */
@@ -89,9 +96,13 @@ public class MainActivity extends Activity {
 
     // Kutucuk boyutu (16:9, TV banner oranı)
     private static final int PANEL_W = 300;
-    private static final int TILE_W = 168;
-    private static final int TILE_H = 94;
-    private static final int TILE_RADIUS = 12;
+    private static final int TILE_H = 99;
+    /** İki satır varken ekrana sığsın diye biraz küçülür. */
+    private static final int TILE_H_TWO = 86;
+    private static final int TILE_RADIUS = 14;
+    private static final int CARD_W = 384;
+    private static final int CARD_H = 144;
+    private static final int CARD_RADIUS = 22;
 
     private static final int INK = Color.parseColor("#0F1B2E");
     private static final Locale TR = new Locale("tr", "TR");
@@ -116,8 +127,9 @@ public class MainActivity extends Activity {
     private PackageManager pm;
 
     private ImageView wallpaper;
-    private LinearLayout row;
-    private HorizontalScrollView rowScroll;
+    private final LinearLayout[] row = new LinearLayout[2];
+    private final HorizontalScrollView[] rowScroll = new HorizontalScrollView[2];
+    /** Üst şeritteki düğmenin altında beliren ad */
     private TextView focusedName;
     private TextView clockView;
     private TextView dateView;
@@ -148,6 +160,10 @@ public class MainActivity extends Activity {
     private TextView mediaArtist;
     private ImageView mediaPlayIcon;
     private View mediaBar;
+    private TextView mediaCoverName;
+    private TextView mediaPlayName;
+    private TextView mediaAt;
+    private TextView mediaLength;
     private View mediaFill;
     private Calan.Parca mediaNow;
     /** Karttaki kapağın ait olduğu şarkı: kapak her saniye yeniden çizilmesin. */
@@ -340,7 +356,7 @@ public class MainActivity extends Activity {
                 ver.setBackground(on ? roundRect(Color.WHITE, 0, dp(16)) : null);
                 ver.setTextColor(on ? INK : Color.WHITE);
                 ver.setShadowLayer(on ? 0 : dp(4), 0, dp(1), Color.argb(140, 0, 0, 0));
-                if (on) focusedName.setText("Güncellemeyi denetle");
+                nameUnder(v, on ? "Güncellemeyi denetle" : null);
             }
         });
         versionButton = ver;
@@ -441,21 +457,24 @@ public class MainActivity extends Activity {
         shelf.setClipChildren(false);
         shelf.addView(time);
 
-        focusedName = shadowText("", 15, true);
-        focusedName.setPadding(dp(48), dp(22), 0, 0);
-        shelf.addView(focusedName);
+        for (int i = 0; i < row.length; i++) {
+            rowScroll[i] = new HorizontalScrollView(this);
+            rowScroll[i].setHorizontalScrollBarEnabled(false);
+            rowScroll[i].setClipToPadding(false);
+            row[i] = new LinearLayout(this);
+            row[i].setClipChildren(false);
+            row[i].setClipToPadding(false);
+            // Büyüyen odak kutucuğu kırpılmasın diye boşluk.
+            row[i].setPadding(dp(48), dp(14), dp(34), dp(4));
+            rowScroll[i].addView(row[i]);
+            shelf.addView(rowScroll[i]);
+        }
+        ((LinearLayout.LayoutParams) rowScroll[0].getLayoutParams()).topMargin = dp(10);
 
-        rowScroll = new HorizontalScrollView(this);
-        rowScroll.setHorizontalScrollBarEnabled(false);
-        rowScroll.setFillViewport(false);
-        row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setClipChildren(false);
-        row.setClipToPadding(false);
-        // Büyüyen odak kutucuğu kırpılmasın diye boşluk.
-        row.setPadding(dp(48), dp(14), dp(34), dp(18));
-        rowScroll.addView(row);
-        shelf.addView(rowScroll);
+        focusedName = shadowText("", 13, true);
+        focusedName.setAlpha(0f);
+        root.addView(focusedName, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         FrameLayout.LayoutParams rlp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -678,55 +697,64 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------------ çalan müzik
 
-    /** Saatin sağındaki kart: kapak, şarkı, ilerleme ve düğmeler. Müzik yokken yer kaplamaz. */
+    /** Saatin sağındaki kart: solda karta karışan kapak, sağda şarkı, ilerleme ve düğmeler. */
     private View mediaView() {
         mediaCard = new LinearLayout(this);
         mediaCard.setGravity(Gravity.CENTER_VERTICAL);
-        mediaCard.setPadding(dp(12), dp(12), dp(12), dp(12));
         mediaCard.setClipChildren(false);
-        mediaCard.setClipToPadding(false);
         mediaCard.setVisibility(View.GONE);
+        mediaCard.setOutlineProvider(rounded(dp(CARD_RADIUS)));
+        mediaCard.setElevation(dp(10));
 
+        // Kapak kartın zeminine çizilir; burası onun üstündeki seçilebilir alan
         mediaCover = new FrameLayout(this);
         mediaCover.setId(View.generateViewId());
         mediaCover.setFocusable(true);
         mediaCover.setClickable(true);
-        mediaCover.setOutlineProvider(rounded(dp(TILE_RADIUS)));
-        mediaCover.setClipToOutline(true);
-        mediaCover.setBackgroundColor(Color.argb(36, 255, 255, 255));
         mediaCover.setNextFocusLeftId(mediaCover.getId());
         mediaArt = new ImageView(this);
-        mediaCover.addView(mediaArt, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        mediaCover.addView(mediaArt, new FrameLayout.LayoutParams(dp(56), dp(56), Gravity.CENTER));
+        mediaCoverName = panelText("", 12, true);
+        mediaCoverName.setSingleLine(true);
+        mediaCoverName.setEllipsize(TextUtils.TruncateAt.END);
+        mediaCoverName.setPadding(dp(10), dp(4), dp(10), dp(4));
+        mediaCoverName.setBackground(roundRect(Color.argb(190, 0, 0, 0), 0, dp(12)));
+        mediaCoverName.setAlpha(0f);
+        FrameLayout.LayoutParams nlp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        nlp.setMargins(dp(8), 0, dp(8), dp(10));
+        mediaCover.addView(mediaCoverName, nlp);
         mediaCover.setOnClickListener(v -> openMedia());
         mediaCover.setOnFocusChangeListener((v, on) -> {
-            float scale = on ? 1.06f : 1f;
-            v.animate().scaleX(scale).scaleY(scale).setDuration(140).start();
-            mediaCover.setForeground(on ? focusRing(TILE_RADIUS) : null);
-            if (on) focusedName.setText(mediaCover.getContentDescription());
+            mediaCover.setForeground(on ? focusRing(CARD_RADIUS) : null);
+            mediaCoverName.animate().alpha(on ? 1f : 0f).setDuration(140).start();
         });
-        mediaCard.addView(mediaCover, new LinearLayout.LayoutParams(dp(88), dp(88)));
+        mediaCard.addView(mediaCover, new LinearLayout.LayoutParams(dp(CARD_H), dp(CARD_H)));
 
         LinearLayout side = new LinearLayout(this);
         side.setOrientation(LinearLayout.VERTICAL);
         side.setClipChildren(false);
         side.setClipToPadding(false);
-        side.setPadding(dp(14), 0, 0, 0);
-        mediaTitle = panelText("", 15, true);
+        side.setPadding(dp(12), dp(4), dp(18), 0);
+        mediaTitle = panelText("", 17, true);
         mediaTitle.setSingleLine(true);
         // Uzun şarkı adı kayarak okunur
         mediaTitle.setEllipsize(TextUtils.TruncateAt.MARQUEE);
         mediaTitle.setMarqueeRepeatLimit(-1);
         mediaTitle.setSelected(true);
         side.addView(mediaTitle);
-        mediaArtist = panelText("", 12, false);
+        mediaArtist = panelText("", 13, false);
         mediaArtist.setSingleLine(true);
         mediaArtist.setEllipsize(TextUtils.TruncateAt.END);
-        mediaArtist.setAlpha(0.75f);
+        mediaArtist.setAlpha(0.8f);
         side.addView(mediaArtist);
 
+        LinearLayout progress = new LinearLayout(this);
+        progress.setGravity(Gravity.CENTER_VERTICAL);
+        mediaAt = panelText("", 11, false);
+        mediaLength = panelText("", 11, false);
         FrameLayout bar = new FrameLayout(this);
-        bar.setBackground(roundRect(Color.argb(60, 255, 255, 255), 0, dp(2)));
+        bar.setBackground(roundRect(Color.argb(70, 255, 255, 255), 0, dp(2)));
         bar.setOutlineProvider(rounded(dp(2)));
         bar.setClipToOutline(true);
         mediaFill = new View(this);
@@ -734,38 +762,80 @@ public class MainActivity extends Activity {
         mediaFill.setPivotX(0);
         mediaFill.setScaleX(0);
         bar.addView(mediaFill);
-        mediaBar = bar;
-        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3));
-        plp.topMargin = dp(7);
-        side.addView(bar, plp);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, dp(4), 1f);
+        blp.setMargins(dp(8), 0, dp(8), 0);
+        progress.addView(mediaAt);
+        progress.addView(bar, blp);
+        progress.addView(mediaLength);
+        mediaBar = progress;
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        plp.topMargin = dp(5);
+        side.addView(progress, plp);
 
         LinearLayout keys = new LinearLayout(this);
-        keys.setGravity(Gravity.CENTER);
         keys.setClipChildren(false);
         mediaPlayIcon = new ImageView(this);
-        View next = roundButton(new ImageView(this), R.drawable.ios_sonraki, "Sonraki şarkı", v -> media.sonraki());
+        mediaPlayName = keyName("Duraklat");
+        addMediaKey(keys, new ImageView(this), R.drawable.ios_onceki, keyName("Önceki"), false, v -> media.onceki());
+        addMediaKey(keys, mediaPlayIcon, R.drawable.ios_duraklat, mediaPlayName, true, v -> media.calDuraklat());
+        View next = addMediaKey(keys, new ImageView(this), R.drawable.ios_sonraki, keyName("Sonraki"), false, v -> media.sonraki());
         // Kartın ucunda sağ tuşu üst şeride atlamasın
         next.setId(View.generateViewId());
         next.setNextFocusRightId(next.getId());
-        View[] all = {
-                roundButton(new ImageView(this), R.drawable.ios_onceki, "Önceki şarkı", v -> media.onceki()),
-                roundButton(mediaPlayIcon, R.drawable.ios_duraklat, "Duraklat veya devam et", v -> media.calDuraklat()),
-                next};
-        for (View b : all) {
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(36), dp(36));
-            lp.setMargins(dp(8), 0, dp(8), 0);
-            keys.addView(b, lp);
-        }
         LinearLayout.LayoutParams klp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        klp.topMargin = dp(5);
+        klp.topMargin = dp(4);
         side.addView(keys, klp);
         mediaCard.addView(side, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(330), ViewGroup.LayoutParams.WRAP_CONTENT);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(CARD_W), dp(CARD_H));
         lp.leftMargin = dp(20);
         mediaCard.setLayoutParams(lp);
         return mediaCard;
+    }
+
+    private TextView keyName(String s) {
+        TextView t = panelText(s, 11, true);
+        t.setAlpha(0f);
+        return t;
+    }
+
+    /** Oynatıcı düğmesi; adı seçilince hemen altında belirir. */
+    private View addMediaKey(LinearLayout keys, final ImageView icon, int res, final TextView name,
+                             final boolean main, View.OnClickListener click) {
+        LinearLayout cell = new LinearLayout(this);
+        cell.setOrientation(LinearLayout.VERTICAL);
+        cell.setGravity(Gravity.CENTER_HORIZONTAL);
+        cell.setClipChildren(false);
+        final FrameLayout b = new FrameLayout(this);
+        b.setContentDescription(name.getText());
+        b.setFocusable(true);
+        b.setClickable(true);
+        b.setOnClickListener(click);
+        icon.setImageResource(res);
+        b.addView(icon, new FrameLayout.LayoutParams(dp(main ? 24 : 20), dp(main ? 24 : 20), Gravity.CENTER));
+        View.OnFocusChangeListener f = (v, on) -> {
+            b.setBackground(on || main ? roundRect(on ? Color.WHITE : Color.argb(50, 255, 255, 255), 0, dp(20)) : null);
+            icon.setColorFilter(on ? INK : Color.WHITE, PorterDuff.Mode.SRC_IN);
+            float scale = on ? 1.08f : 1f;
+            b.animate().scaleX(scale).scaleY(scale).setDuration(120).start();
+            name.animate().alpha(on ? 1f : 0f).setDuration(120).start();
+        };
+        b.setOnFocusChangeListener(f);
+        f.onFocusChange(b, false);
+        cell.addView(b, new LinearLayout.LayoutParams(dp(38), dp(38)));
+        LinearLayout.LayoutParams nlp = wrap();
+        nlp.topMargin = dp(2);
+        cell.addView(name, nlp);
+        keys.addView(cell, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        return b;
+    }
+
+    private static String time(long ms) {
+        long sec = Math.max(0, ms / 1000);
+        return sec >= 3600 ? String.format(TR, "%d:%02d:%02d", sec / 3600, sec / 60 % 60, sec % 60)
+                : String.format(TR, "%d:%02d", sec / 60, sec % 60);
     }
 
     private void showMedia(Calan.Parca p) {
@@ -781,11 +851,18 @@ public class MainActivity extends Activity {
         boolean known = p.paket != null;
         String app = known ? labelOf(p.paket) : "";
         setIfNew(mediaTitle, !known ? (p.caliyor ? "Müzik çalıyor" : "Müzik duraklatıldı") : p.ad != null ? p.ad : app);
-        setIfNew(mediaArtist, !known ? (p.izinVar ? "Şarkı adı bildirilmedi" : "Şarkı adı için kapağa gel, OK'a bas") : p.sanatci != null ? p.sanatci : app);
+        setIfNew(mediaArtist, !known ? (p.izinVar ? "Şarkı adı bildirilmedi" : "Şarkı adı için nota simgesinde OK'a bas") : p.sanatci != null ? p.sanatci : app);
         mediaCover.setContentDescription(known ? app + " uygulamasını aç" : p.izinVar ? "Çalan müzik" : "Şarkı adını ve kapağını göster");
+        setIfNew(mediaCoverName, known ? "Uygulamayı aç" : p.izinVar ? "Çalan müzik" : "Şarkı adını göster");
+        setIfNew(mediaPlayName, p.caliyor ? "Duraklat" : "Oynat");
         mediaPlayIcon.setImageResource(p.caliyor ? R.drawable.ios_duraklat : R.drawable.ios_cal);
         mediaBar.setVisibility(p.sureMs > 0 ? View.VISIBLE : View.INVISIBLE);
-        if (p.sureMs > 0) mediaFill.setScaleX(Math.max(0f, Math.min(1f, p.konumMs / (float) p.sureMs)));
+        if (p.sureMs > 0) {
+            long at = Math.max(0, Math.min(p.sureMs, p.konumMs));
+            mediaFill.setScaleX(at / (float) p.sureMs);
+            setIfNew(mediaAt, time(at));
+            setIfNew(mediaLength, time(p.sureMs));
+        }
 
         // Kapak çoğu zaman şarkı adından biraz sonra gelir
         String key = p.paket + "|" + p.ad + "|" + p.sanatci + "|" + (p.kapak != null);
@@ -800,28 +877,21 @@ public class MainActivity extends Activity {
         mediaCard.animate().alpha(1f).translationX(0).setDuration(260).start();
     }
 
-    /** Kartın rengi kapaktan, kapak yoksa arka plandan alınır. */
+    /** Kartın zemini kapağın bulanık hâlidir; kapak yoksa rengi arka plandan gelir. */
     private void showCover(Calan.Parca p) {
-        int color = panelColor;
-        int pad = dp(24);
-        mediaArt.clearColorFilter();
-        mediaArt.setScaleType(ImageView.ScaleType.FIT_CENTER);
         Bitmap art = p.kapak;
         // Ekran kartı belleğindeki görselin pikselleri okunamaz, kopyası okunur
         if (art != null && Build.VERSION.SDK_INT >= 26 && art.getConfig() == Bitmap.Config.HARDWARE) {
             art = art.copy(Bitmap.Config.ARGB_8888, false);
         }
-        if (art != null) {
-            mediaArt.setImageBitmap(art);
-            mediaArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            pad = 0;
-            color = tone(art);
-        } else {
+        mediaArt.setVisibility(art == null ? View.VISIBLE : View.GONE);
+        if (art == null) {
             Drawable icon = null;
             try {
                 if (p.paket != null) icon = pm.getApplicationIcon(p.paket);
             } catch (PackageManager.NameNotFoundException ignored) {
             }
+            mediaArt.clearColorFilter();
             if (icon != null) {
                 mediaArt.setImageDrawable(icon);
             } else {
@@ -829,10 +899,46 @@ public class MainActivity extends Activity {
                 mediaArt.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
             }
         }
-        mediaArt.setPadding(pad, pad, pad, pad);
-        GradientDrawable back = roundRect((color & 0xFFFFFF) | 0xD9000000, 0, dp(20));
-        back.setStroke(1, Color.argb(50, 255, 255, 255));
-        mediaCard.setBackground(back);
+        mediaCard.setBackground(new BitmapDrawable(getResources(), cardBack(art)));
+    }
+
+    private Bitmap cardBack(Bitmap art) {
+        int w = dp(CARD_W), h = dp(CARD_H);
+        Bitmap flat = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(flat);
+        Paint soft = new Paint(Paint.FILTER_BITMAP_FLAG);
+        Rect all = new Rect(0, 0, w, h);
+        if (art == null) {
+            c.drawColor((panelColor & 0xFFFFFF) | 0xE6000000);
+        } else {
+            // Küçültüp büyütmek bulanıklık verir, TV'yi yormaz
+            Bitmap tiny = Bitmap.createScaledBitmap(art, 12, 12, true);
+            Bitmap mid = Bitmap.createScaledBitmap(tiny, 96, 96, true);
+            c.drawBitmap(mid, new Rect(0, 30, 96, 66), all, soft);
+            c.drawColor((tone(art) & 0xFFFFFF) | 0xA6000000);
+            // Kapak sağa doğru zemine karışır
+            int side = Math.min(art.getWidth(), art.getHeight());
+            int x = (art.getWidth() - side) / 2, y = (art.getHeight() - side) / 2;
+            int layer = c.saveLayer(0, 0, h, h, null);
+            c.drawBitmap(art, new Rect(x, y, x + side, y + side), new Rect(0, 0, h, h), soft);
+            Paint fade = new Paint();
+            fade.setShader(new LinearGradient(h * 0.6f, 0, h, 0, Color.BLACK, Color.TRANSPARENT, Shader.TileMode.CLAMP));
+            fade.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
+            c.drawRect(0, 0, h, h, fade);
+            c.restoreToCount(layer);
+        }
+        Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas o = new Canvas(out);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setShader(new BitmapShader(flat, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
+        o.drawRoundRect(0, 0, w, h, dp(CARD_RADIUS), dp(CARD_RADIUS), p);
+        Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG);
+        edge.setStyle(Paint.Style.STROKE);
+        edge.setStrokeWidth(dp(1));
+        edge.setColor(Color.argb(46, 255, 255, 255));
+        float half = dp(1) / 2f;
+        o.drawRoundRect(half, half, w - half, h - half, dp(CARD_RADIUS), dp(CARD_RADIUS), edge);
+        return out;
     }
 
     /** Aynı yazıyı yeniden koymak kayan yazıyı başa sarar. */
@@ -995,7 +1101,7 @@ public class MainActivity extends Activity {
             @Override
             public void onFocusChange(View v, boolean hasFocus) {
                 b.setBackground(hasFocus ? roundRect(Color.WHITE, 0, dp(22)) : null);
-                if (hasFocus) focusedName.setText(label);
+                nameUnder(v, hasFocus ? label : null);
                 icon.setColorFilter(hasFocus ? INK : Color.WHITE,
                         PorterDuff.Mode.SRC_IN);
                 b.animate().scaleX(hasFocus ? 1.1f : 1f).scaleY(hasFocus ? 1.1f : 1f)
@@ -1006,6 +1112,26 @@ public class MainActivity extends Activity {
         lp.rightMargin = dp(10);
         b.setLayoutParams(lp);
         return b;
+    }
+
+    /** Düğmenin adını hemen altında gösterir; ad null ise kaldırır. */
+    private void nameUnder(View v, String name) {
+        focusedName.animate().cancel();
+        if (name == null) {
+            focusedName.setAlpha(0f);
+            return;
+        }
+        focusedName.setText(name);
+        focusedName.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+        int[] at = new int[2];
+        int[] base = new int[2];
+        v.getLocationInWindow(at);
+        root.getLocationInWindow(base);
+        int w = focusedName.getMeasuredWidth();
+        int x = at[0] - base[0] + (v.getWidth() - w) / 2;
+        focusedName.setX(Math.max(dp(48), Math.min(root.getWidth() - dp(48) - w, x)));
+        focusedName.setY(at[1] - base[1] + v.getHeight() + dp(6));
+        focusedName.animate().alpha(1f).setDuration(140).start();
     }
 
     private TextView shadowText(String s, int sizeSp, boolean bold) {
@@ -1022,13 +1148,18 @@ public class MainActivity extends Activity {
 
     /** Kutucukları odağa dokunmadan yeniden çizer (panel açıkken). */
     private void refreshTiles() {
-        row.removeAllViews();
-        for (String pkg : cleanFavorites()) row.addView(appTile(pkg));
-        row.addView(addTile());
+        boolean two = secondRow();
+        rowScroll[1].setVisibility(two ? View.VISIBLE : View.GONE);
+        for (int i = 0; i < row.length; i++) {
+            row[i].removeAllViews();
+            if (i == 1 && !two) continue;
+            for (String pkg : cleanFavorites(i)) row[i].addView(appTile(pkg));
+            row[i].addView(addTile(i));
+        }
     }
 
     private void buildRow(boolean requestFocus) {
-        if (row == null) return;
+        if (row[0] == null) return;
         if (panel != null) {
             refreshTiles();
             return;
@@ -1053,8 +1184,8 @@ public class MainActivity extends Activity {
         @Override
         public void run() {
             if (panel != null || wantedTag == null) return;
-            View t = row.findViewWithTag(wantedTag);
-            if (t == null) t = row.getChildAt(0);
+            View t = findTile(wantedTag);
+            if (t == null) t = row[0].getChildAt(0);
             if (t != null && t.getWidth() == 0) {
                 handler.postDelayed(this, 16);
                 return;
@@ -1065,15 +1196,52 @@ public class MainActivity extends Activity {
     };
 
     private void focusFirstTile() {
-        if (row != null && row.getChildCount() > 0) {
-            rowScroll.smoothScrollTo(0, 0);
-            row.getChildAt(0).requestFocus();
+        if (row[0] != null && row[0].getChildCount() > 0) {
+            rowScroll[0].smoothScrollTo(0, 0);
+            row[0].getChildAt(0).requestFocus();
         }
+    }
+
+    private View findTile(Object tag) {
+        View v = row[0].findViewWithTag(tag);
+        return v != null ? v : row[1].findViewWithTag(tag);
+    }
+
+    private boolean secondRow() {
+        return prefs.getBoolean(KEY_ROW2, false);
+    }
+
+    /** İkinci satırı açar; kapatınca oradaki uygulamalar ilk satırın sonuna geçer. */
+    private void setSecondRow(boolean on) {
+        if (!on) {
+            List<String> all = getFavorites(0);
+            for (String p : getFavorites(1)) if (!all.contains(p)) all.add(p);
+            saveFavorites(0, all);
+            saveFavorites(1, new ArrayList<>());
+        }
+        prefs.edit().putBoolean(KEY_ROW2, on).apply();
+        refreshTiles();
+    }
+
+    /** Uygulamanın bulunduğu satır; ana ekranda değilse -1 */
+    private int rowOf(String pkg) {
+        for (int i = 0; i < KEY_FAVS.length; i++) if (getFavorites(i).contains(pkg)) return i;
+        return -1;
+    }
+
+    /** Uygulamayı satırın sonuna koyar; satır -1 ise ana ekrandan kaldırır. */
+    private void putInRow(String pkg, int target) {
+        for (int i = 0; i < KEY_FAVS.length; i++) {
+            List<String> l = getFavorites(i);
+            boolean changed = l.remove(pkg);
+            if (i == target) changed = l.add(pkg);
+            if (changed) saveFavorites(i, l);
+        }
+        refreshTiles();
     }
 
     private View appTile(final String pkg) {
         final String label = labelOf(pkg);
-        FrameLayout tile = baseTile(pkg, label);
 
         Drawable banner = null;
         Drawable icon = null;
@@ -1091,6 +1259,7 @@ public class MainActivity extends Activity {
         } catch (PackageManager.NameNotFoundException ignored) {
         }
 
+        FrameLayout tile = baseTile(pkg, label, banner != null);
         if (banner != null) {
             // TV uygulaması: kendi banner görseli kutucuğu doldurur.
             ImageView img = new ImageView(this);
@@ -1099,8 +1268,9 @@ public class MainActivity extends Activity {
             tile.addView(img, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         } else {
-            // Telefon uygulaması: beyaz kutu, ortada simge + ad.
-            tile.setBackgroundColor(Color.parseColor("#F4F5F7"));
+            // Telefon uygulaması: simgesinin renginde kutu, ortada simge ve ad.
+            int c = iconColor(pkg, icon);
+            tile.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{lighter(c), c}));
             LinearLayout box = new LinearLayout(this);
             box.setOrientation(LinearLayout.VERTICAL);
             box.setGravity(Gravity.CENTER);
@@ -1109,8 +1279,9 @@ public class MainActivity extends Activity {
             box.addView(img, new LinearLayout.LayoutParams(dp(44), dp(44)));
             TextView t = new TextView(this);
             t.setText(label);
-            t.setTextColor(Color.parseColor("#1A1F24"));
-            t.setTextSize(12);
+            t.setTextColor(Color.WHITE);
+            t.setTextSize(13);
+            t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             t.setSingleLine(true);
             t.setEllipsize(TextUtils.TruncateAt.END);
             t.setGravity(Gravity.CENTER);
@@ -1155,11 +1326,70 @@ public class MainActivity extends Activity {
                 return false;
             }
         });
-        return tile;
+        return cell(tile);
     }
 
-    private View addTile() {
-        FrameLayout tile = baseTile(TAG_ADD, "Uygulama ekle");
+    private final Map<String, Integer> iconColors = new HashMap<>();
+
+    /** Simgenin baskın rengi, üstünde beyaz yazı okunacak koyulukta. */
+    private int iconColor(String pkg, Drawable icon) {
+        Integer known = iconColors.get(pkg);
+        if (known != null) return known;
+        float red = 0, green = 0, blue = 0, sum = 0;
+        if (icon != null) {
+            Bitmap b = Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888);
+            Rect old = icon.copyBounds();
+            icon.setBounds(0, 0, 24, 24);
+            icon.draw(new Canvas(b));
+            icon.setBounds(old);
+            float[] hsv = new float[3];
+            for (int i = 0; i < 576; i++) {
+                int c = b.getPixel(i % 24, i / 24);
+                Color.colorToHSV(c, hsv);
+                // Beyaz ve siyah alanlar rengi bozmasın
+                float weight = Color.alpha(c) / 255f * (0.02f + hsv[1] * hsv[2]);
+                red += Color.red(c) * weight;
+                green += Color.green(c) * weight;
+                blue += Color.blue(c) * weight;
+                sum += weight;
+            }
+        }
+        float[] hsv = {215f, 0.25f, 0.34f};
+        if (sum > 0) {
+            Color.RGBToHSV((int) (red / sum), (int) (green / sum), (int) (blue / sum), hsv);
+            hsv[1] = Math.min(hsv[1], 0.72f);
+            hsv[2] = 0.36f;
+        }
+        int color = Color.HSVToColor(hsv);
+        iconColors.put(pkg, color);
+        return color;
+    }
+
+    private static int lighter(int c) {
+        float[] hsv = new float[3];
+        Color.colorToHSV(c, hsv);
+        hsv[2] = Math.min(1f, hsv[2] * 1.65f);
+        return Color.HSVToColor(hsv);
+    }
+
+    /** Kutucuk ve seçilince altında beliren adı */
+    private View cell(FrameLayout tile) {
+        LinearLayout cell = new LinearLayout(this);
+        cell.setOrientation(LinearLayout.VERTICAL);
+        cell.setClipChildren(false);
+        cell.addView(tile);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                tile.getLayoutParams().width, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(8);
+        cell.addView((View) tile.getTag(R.id.kutucuk_adi), lp);
+        LinearLayout.LayoutParams clp = wrap();
+        clp.rightMargin = dp(16);
+        cell.setLayoutParams(clp);
+        return cell;
+    }
+
+    private View addTile(final int rowIndex) {
+        FrameLayout tile = baseTile(TAG_ADD + rowIndex, "Uygulama ekle", true);
         // Sıranın sonunda sağ tuşu üst şeride atlamasın
         tile.setNextFocusRightId(tile.getId());
         tile.setBackgroundColor(Color.argb(40, 255, 255, 255));
@@ -1168,17 +1398,17 @@ public class MainActivity extends Activity {
         plus.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
         tile.addView(plus, new FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER));
         // + kutucuğu diğerlerinden dar olsun.
-        tile.getLayoutParams().width = dp(TILE_H);
+        tile.getLayoutParams().width = tile.getLayoutParams().height;
         tile.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                showAppPicker();
+                showAppPicker(rowIndex);
             }
         });
-        return tile;
+        return cell(tile);
     }
 
-    private FrameLayout baseTile(String tag, final String label) {
+    private FrameLayout baseTile(String tag, final String label, boolean nameBelow) {
         final FrameLayout tile = new FrameLayout(this);
         tile.setTag(tag);
         tile.setContentDescription(label);
@@ -1191,9 +1421,18 @@ public class MainActivity extends Activity {
         tile.setOutlineProvider(rounded(dp(TILE_RADIUS)));
         tile.setClipToOutline(true);
 
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(TILE_W), dp(TILE_H));
-        lp.rightMargin = dp(16);
-        tile.setLayoutParams(lp);
+        int h = dp(secondRow() ? TILE_H_TWO : TILE_H);
+        tile.setLayoutParams(new LinearLayout.LayoutParams(h * 16 / 9, h));
+
+        final TextView name = shadowText(nameBelow ? label : "", 13, true);
+        name.setGravity(Gravity.CENTER);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        name.setAlpha(0f);
+        tile.setTag(R.id.kutucuk_adi, name);
+        // İnce açık kenar: koyu kutucuk koyu arka planda kaybolmasın
+        final GradientDrawable edge = roundRect(Color.TRANSPARENT, 0, dp(TILE_RADIUS));
+        edge.setStroke(dp(1), Color.argb(56, 255, 255, 255));
+        tile.setForeground(edge);
 
         tile.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override
@@ -1201,9 +1440,9 @@ public class MainActivity extends Activity {
                 float s = hasFocus ? 1.1f : 1f;
                 v.animate().scaleX(s).scaleY(s).setDuration(140).start();
                 v.setElevation(hasFocus ? dp(10) : 0);
-                tile.setForeground(hasFocus ? focusRing(TILE_RADIUS) : null);
+                tile.setForeground(hasFocus ? focusRing(TILE_RADIUS) : edge);
+                name.animate().alpha(hasFocus ? 1f : 0f).setDuration(140).start();
                 if (!hasFocus) return;
-                focusedName.setText(label);
                 revealWhole(v);
             }
         });
@@ -1290,7 +1529,8 @@ public class MainActivity extends Activity {
         shelf.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
         headerPill.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
         View back = panelReturn == null ? null
-                : panelReturn.getTag() != null ? row.findViewWithTag(panelReturn.getTag())
+                : panelReturn.getTag() != null ? findTile(panelReturn.getTag())
+                : panelReturn == mediaCover && mediaCard.getVisibility() == View.VISIBLE ? panelReturn
                 : panelReturn.getParent() == headerPill ? panelReturn : null;
         if (back == null || !back.requestFocus()) focusFirstTile();
         root.removeView(panel);
@@ -1336,6 +1576,8 @@ public class MainActivity extends Activity {
                 if (tinted) i.setColorFilter(text, PorterDuff.Mode.SRC_IN);
                 View mark = r.findViewWithTag("mark");
                 if (mark != null) ((ImageView) mark).setColorFilter(text, PorterDuff.Mode.SRC_IN);
+                TextView where = r.findViewWithTag("where");
+                if (where != null) where.setTextColor(text);
             }
         };
         r.setOnFocusChangeListener(f);
@@ -1350,9 +1592,17 @@ public class MainActivity extends Activity {
     }
 
     /** Uygulama listesi: OK ile eklenir veya çıkarılır, seçim anında kaydedilir. */
-    private void showAppPicker() {
-        LinearLayout list = openPanel("Ana ekrandaki uygulamalar", "OK ile ekle veya çıkar. Bitince Geri'ye bas.");
-        List<String> favs = getFavorites();
+    private void showAppPicker(final int target) {
+        final boolean two = secondRow();
+        LinearLayout list = openPanel(two ? (target + 1) + ". satırın uygulamaları" : "Ana ekrandaki uygulamalar",
+                "OK ile ekle veya çıkar. Bitince Geri'ye bas.");
+        list.addView(panelRow(getDrawable(two ? R.drawable.ios_cop : R.drawable.ios_arti), true,
+                two ? "2. satırı kaldır" : "2. satırı ekle", () -> {
+            setSecondRow(!two);
+            showAppPicker(two ? 0 : 1);
+        }));
+        List<String> favs = getFavorites(target);
+        List<String> other = getFavorites(1 - target);
         for (Map.Entry<String, String> e : allApps().entrySet()) {
             final String pkg = e.getKey();
             Drawable icon = null;
@@ -1364,23 +1614,21 @@ public class MainActivity extends Activity {
             mark.setTag("mark");
             mark.setImageResource(R.drawable.ios_onay);
             mark.setVisibility(favs.contains(pkg) ? View.VISIBLE : View.INVISIBLE);
-            LinearLayout r = panelRow(icon, false, e.getValue(), new Action() {
-                @Override
-                public void run() {
-                    List<String> now = getFavorites();
-                    boolean add = !now.contains(pkg);
-                    if (add) now.add(pkg);
-                    else now.remove(pkg);
-                    saveFavorites(now);
-                    mark.setVisibility(add ? View.VISIBLE : View.INVISIBLE);
-                    refreshTiles();
-                }
+            final TextView where = panelText(other.contains(pkg) ? (2 - target) + ". satırda" : "", 12, false);
+            where.setAlpha(0.75f);
+            LinearLayout r = panelRow(icon, false, e.getValue(), () -> {
+                boolean add = rowOf(pkg) != target;
+                putInRow(pkg, add ? target : -1);
+                mark.setVisibility(add ? View.VISIBLE : View.INVISIBLE);
+                where.setText("");
             });
+            where.setTag("where");
+            r.addView(where);
             r.addView(mark, new LinearLayout.LayoutParams(dp(18), dp(18)));
             mark.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
             list.addView(r);
         }
-        if (list.getChildCount() > 0) list.getChildAt(0).requestFocus();
+        list.getChildAt(Math.min(1, list.getChildCount() - 1)).requestFocus();
     }
 
     /** Seçili arka planın bulunduğu listeyle açılır. */
@@ -1928,6 +2176,13 @@ public class MainActivity extends Activity {
             @Override
             public void run() { moveTile(pkg, 1); }
         }));
+        if (secondRow()) {
+            final int target = 1 - rowOf(pkg);
+            list.addView(panelRow(getDrawable(R.drawable.ios_satir), true, (target + 1) + ". satıra taşı", () -> {
+                putInRow(pkg, target);
+                closePanel();
+            }));
+        }
         final boolean background = inBackground(this, pkg);
         list.addView(panelRow(getDrawable(R.drawable.ios_nota), true,
                 "Home'da susarsa sürdür: " + (background ? "Açık" : "Kapalı"), () -> {
@@ -1946,10 +2201,7 @@ public class MainActivity extends Activity {
         list.addView(panelRow(getDrawable(R.drawable.ios_cop), true, "Ana ekrandan kaldır", new Action() {
             @Override
             public void run() {
-                List<String> favs = getFavorites();
-                favs.remove(pkg);
-                saveFavorites(favs);
-                refreshTiles();
+                putInRow(pkg, -1);
                 closePanel();
             }
         }));
@@ -1958,18 +2210,19 @@ public class MainActivity extends Activity {
 
     /** Panel açık kalır: birkaç adım taşımak için menüyü yeniden açmak gerekmez. */
     private void moveTile(String pkg, int step) {
-        List<String> favs = getFavorites();
+        final int r = Math.max(0, rowOf(pkg));
+        List<String> favs = getFavorites(r);
         int i = favs.indexOf(pkg);
         int j = i + step;
         if (i < 0 || j < 0 || j >= favs.size()) return;
         Collections.swap(favs, i, j);
-        saveFavorites(favs);
+        saveFavorites(r, favs);
         refreshTiles();
-        final View t = row.findViewWithTag(pkg);
+        final View t = findTile(pkg);
         if (t != null) t.post(new Runnable() {
             @Override
             public void run() {
-                rowScroll.smoothScrollTo(Math.max(0, t.getLeft() - dp(120)), 0);
+                rowScroll[r].smoothScrollTo(Math.max(0, ((View) t.getParent()).getLeft() - dp(120)), 0);
             }
         });
     }
@@ -2070,29 +2323,29 @@ public class MainActivity extends Activity {
             seed.add(pkg);
             if (seed.size() >= FIRST_RUN_APP_COUNT) break;
         }
-        saveFavorites(seed);
+        saveFavorites(0, seed);
         prefs.edit().putBoolean(KEY_INIT, true).apply();
     }
 
-    private List<String> getFavorites() {
+    private List<String> getFavorites(int r) {
         List<String> out = new ArrayList<>();
-        String raw = prefs.getString(KEY_FAVS, "");
+        String raw = prefs.getString(KEY_FAVS[r], "");
         if (raw.isEmpty()) return out;
         for (String s : raw.split(",")) if (!s.isEmpty()) out.add(s);
         return out;
     }
 
     /** Kaldırılmış uygulamaları listeden düşürür. */
-    private List<String> cleanFavorites() {
-        List<String> favs = getFavorites();
+    private List<String> cleanFavorites(int r) {
+        List<String> favs = getFavorites(r);
         List<String> ok = new ArrayList<>();
         for (String p : favs) if (launchIntent(p) != null) ok.add(p);
-        if (ok.size() != favs.size()) saveFavorites(ok);
+        if (ok.size() != favs.size()) saveFavorites(r, ok);
         return ok;
     }
 
-    private void saveFavorites(List<String> favs) {
-        prefs.edit().putString(KEY_FAVS, TextUtils.join(",", favs)).apply();
+    private void saveFavorites(int r, List<String> favs) {
+        prefs.edit().putString(KEY_FAVS[r], TextUtils.join(",", favs)).apply();
     }
 
     // ------------------------------------------------------------------ yardımcılar

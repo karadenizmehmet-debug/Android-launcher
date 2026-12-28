@@ -52,6 +52,8 @@ final class Calan {
     private static final long SON_HOME_MS = 4000;
     private static final int EN_COK_DENEME = 2;
     private static final long SURDURME_MS = 6000;
+    private static final long ARA_MS = 3000;
+    private static final long SARKI_GECIS_MS = 10000;
 
     private final Context c;
     private final Dinleyici dinleyici;
@@ -68,6 +70,8 @@ final class Calan {
     private String surdur;
     private int deneme;
     private long baslangic;
+    /** Bu ana kadar kart kalkmaz: şarkı değişirken uygulama kısa süre "çalmıyor" görünebilir. */
+    private long koruma;
 
     private final Runnable tik = new Runnable() {
         @Override
@@ -88,6 +92,7 @@ final class Calan {
     void basla(String arkada) {
         dur();
         baslangic = SystemClock.elapsedRealtime();
+        koruma = 0;
         boolean caliyordu = ses.isMusicActive()
                 || SystemClock.elapsedRealtime() - HomeTusu.muzikliHome < SON_HOME_MS;
         surdur = caliyordu ? arkada : null;
@@ -134,6 +139,7 @@ final class Calan {
             }
             if (bulunan == null && m.getPackageName().equals(sonPaket) && duraklatilmis(m)) bulunan = m;
         }
+        if (bulunan == null && SystemClock.elapsedRealtime() < koruma) return;
         if (bulunan == null) {
             // Bazı uygulamalar çaldığını sisteme bildirmez ama sesi duyulur
             sonPaket = null;
@@ -141,6 +147,7 @@ final class Calan {
             return;
         }
         secili = bulunan;
+        if (caliyor(bulunan)) koru(ARA_MS);
         sonPaket = bulunan.getPackageName();
         dinleyici.degisti(oku(bulunan));
     }
@@ -161,11 +168,19 @@ final class Calan {
         tus(KeyEvent.KEYCODE_MEDIA_PLAY);
     }
 
+    private void koru(long ms) {
+        koruma = Math.max(koruma, SystemClock.elapsedRealtime() + ms);
+    }
+
     /** Şarkı bilgisi yokken yalnızca ses çıkıp çıkmadığına bakar. */
     private void oturumsuzBak() {
-        secili = null;
         boolean caliyor = ses.isMusicActive();
-        if (caliyor) karttanDurdu = false;
+        if (!caliyor && !karttanDurdu && SystemClock.elapsedRealtime() < koruma) return;
+        secili = null;
+        if (caliyor) {
+            karttanDurdu = false;
+            koru(ARA_MS);
+        }
         if (!caliyor && !karttanDurdu) {
             dinleyici.degisti(null);
             return;
@@ -238,12 +253,14 @@ final class Calan {
     }
 
     void sonraki() {
+        koru(SARKI_GECIS_MS);
         if (secili == null) tus(KeyEvent.KEYCODE_MEDIA_NEXT);
         else secili.getTransportControls().skipToNext();
         hemenBak();
     }
 
     void onceki() {
+        koru(SARKI_GECIS_MS);
         if (secili == null) tus(KeyEvent.KEYCODE_MEDIA_PREVIOUS);
         else secili.getTransportControls().skipToPrevious();
         hemenBak();
