@@ -1,0 +1,62 @@
+/*
+ * Sade Ev — Home tuşu hizmeti
+ * Mehmet Karadeniz, 2026-2027
+ */
+package com.karadeniz.sadeev;
+
+import android.accessibilityservice.AccessibilityService;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.os.SystemClock;
+import android.view.KeyEvent;
+import android.view.accessibility.AccessibilityEvent;
+
+/**
+ * Google TV ana ekranı yüksek öncelikli olduğu için Home tuşu hep onu açar.
+ * Kullanıcı bu hizmeti Erişilebilirlik ayarından açarsa Home, Sade Ev'i açar.
+ * Yalnızca Home tuşu işlenir. Diğer tuşlar değiştirilmeden geçer, hiçbir şey kaydedilmez.
+ */
+public class HomeTusu extends AccessibilityService {
+
+    private static final long PENCERE_MS = 10000;
+    private static final int EN_COK = 3;
+
+    private long pencereBasi;
+    private int sayac;
+
+    @Override
+    protected boolean onKeyEvent(KeyEvent event) {
+        if (event.getKeyCode() != KeyEvent.KEYCODE_HOME) return false;
+        if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) sadeEviAc();
+        return true;
+    }
+
+    /** Tuşa basılmadan da (TV açılışı gibi) Google ana ekranı öne gelirse Sade Ev'e geçer. */
+    @Override
+    public void onAccessibilityEvent(AccessibilityEvent event) {
+        if (event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
+        CharSequence paket = event.getPackageName();
+        if (paket == null) return;
+        String p = paket.toString();
+        if (!p.equals("com.google.android.tvlauncher")
+                && !p.equals("com.google.android.apps.tv.launcherx")) return;
+        // Art arda geçiş olursa bırak: iki ana ekran arasında döngüye girilmesin
+        long simdi = SystemClock.elapsedRealtime();
+        if (simdi - pencereBasi > PENCERE_MS) {
+            pencereBasi = simdi;
+            sayac = 0;
+        }
+        if (++sayac <= EN_COK) sadeEviAc();
+    }
+
+    @Override
+    public void onInterrupt() {
+    }
+
+    private void sadeEviAc() {
+        try {
+            startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (ActivityNotFoundException ignored) {
+        }
+    }
+}

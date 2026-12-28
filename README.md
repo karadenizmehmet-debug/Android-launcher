@@ -1,4 +1,4 @@
-# Sade Ev v2.0
+# Sade Ev v2.1
 
 Philips Android TV için sade ana ekran (launcher). TV kumandasıyla yönetilir.
 
@@ -29,12 +29,10 @@ APK: Releases > **latest** > `SadeEv.apk`
 ## Varsayılan ana ekran yapma
 - Kurduktan sonra kumandada **Home** tuşuna bas. Seçim penceresi çıkarsa "Sade Ev" > **Her zaman**.
 - Pencere çıkmazsa: Ayarlar > Uygulamalar > Varsayılan uygulamalar > Ana ekran uygulaması.
-- Philips bazı modellerde Home tuşunu kendi ekranına kilitler. O durumda Sade Ev, uygulama listesinden açılır.
-  Bilgisayardan ADB ile zorlamak mümkün (geri alınabilir):
-  ```
-  adb connect TV_IP:5555
-  adb shell cmd package set-home-activity com.karadeniz.sadeev/.MainActivity
-  ```
+- Pencere de menü de yoksa (Philips 2021/22 UHD böyle): TV Ayarları > Cihaz Tercihleri > **Erişilebilirlik** >
+  **Sade Ev: Home tuşu** > Aç. Geri almak için aynı yerden kapat.
+- Google ana ekranı `priority=2` ile kayıtlı olduğundan `set-home-activity` komutu `Success` dese de bu modelde etkisizdir.
+- Projectivy gibi Home'u üstlenen başka bir uygulama varsa onun erişilebilirlik hizmetini kapat.
 
 ## Güncelleme
 
