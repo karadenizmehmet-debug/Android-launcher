@@ -7,6 +7,7 @@ package com.karadeniz.sadeev;
 import android.accessibilityservice.AccessibilityService;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.media.AudioManager;
 import android.os.SystemClock;
 import android.view.KeyEvent;
 import android.view.accessibility.AccessibilityEvent;
@@ -21,13 +22,20 @@ public class HomeTusu extends AccessibilityService {
     private static final long PENCERE_MS = 10000;
     private static final int EN_COK = 3;
 
+    /** Home'a müzik çalarken basılan son an; ekrandan çıkınca susan uygulama sürdürülebilsin. */
+    static volatile long muzikliHome = -PENCERE_MS;
+
     private long pencereBasi;
     private int sayac;
 
     @Override
     protected boolean onKeyEvent(KeyEvent event) {
         if (event.getKeyCode() != KeyEvent.KEYCODE_HOME) return false;
-        if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) sadeEviAc();
+        if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+            AudioManager ses = (AudioManager) getSystemService(AUDIO_SERVICE);
+            if (ses != null && ses.isMusicActive()) muzikliHome = SystemClock.elapsedRealtime();
+            sadeEviAc();
+        }
         return true;
     }
 

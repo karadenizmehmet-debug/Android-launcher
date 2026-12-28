@@ -48,6 +48,9 @@ final class Calan {
     /** Videolar ana ekrana dönünce hemen durur; o kısa anda kart belirip kaybolmasın. */
     private static final long ILK_BEKLEME_MS = 1500;
 
+    private static final long SON_HOME_MS = 4000;
+    private static final int EN_COK_DENEME = 2;
+
     private final Context c;
     private final Dinleyici dinleyici;
     private final AudioManager ses;
@@ -58,6 +61,9 @@ final class Calan {
     private String sonPaket;
     private boolean izinsizGorunur;
     private boolean izinVar;
+    /** Ana ekrana dönülünce susarsa sürdürülecek uygulama; yoksa null */
+    private String surdur;
+    private int deneme;
 
     private final Runnable tik = new Runnable() {
         @Override
@@ -74,8 +80,15 @@ final class Calan {
         oturumlar = (MediaSessionManager) c.getSystemService(Context.MEDIA_SESSION_SERVICE);
     }
 
-    void basla() {
+    /** arkada: az önce açılan ve arka planda çalması istenen uygulama, yoksa null. */
+    void basla(String arkada) {
         dur();
+        boolean caliyordu = ses.isMusicActive()
+                || SystemClock.elapsedRealtime() - HomeTusu.muzikliHome < SON_HOME_MS;
+        surdur = caliyordu ? arkada : null;
+        deneme = 0;
+        izinsizGorunur = false;
+        if (arkada != null) sonPaket = arkada;
         handler.postDelayed(tik, ILK_BEKLEME_MS);
     }
 
@@ -90,9 +103,11 @@ final class Calan {
             izinVar = true;
         } catch (SecurityException e) {
             izinVar = false;
+            sustuysaSurdur(null);
             oturumsuzBak();
             return;
         }
+        sustuysaSurdur(acik);
         MediaController bulunan = null;
         for (MediaController m : acik) {
             if (caliyor(m)) {
@@ -111,6 +126,22 @@ final class Calan {
         secili = bulunan;
         sonPaket = bulunan.getPackageName();
         dinleyici.degisti(oku(bulunan));
+    }
+
+    /** Bazı uygulamalar ekrandan çıkınca susar. Kullanıcı istediyse kaldığı yerden devam ettirilir. */
+    private void sustuysaSurdur(List<MediaController> acik) {
+        if (surdur == null || deneme >= EN_COK_DENEME || ses.isMusicActive()) return;
+        deneme++;
+        // Devam etmezse de kartta oynat düğmesi dursun
+        izinsizGorunur = true;
+        if (acik != null) {
+            for (MediaController m : acik) {
+                if (!m.getPackageName().equals(surdur)) continue;
+                m.getTransportControls().play();
+                return;
+            }
+        }
+        tus(KeyEvent.KEYCODE_MEDIA_PLAY);
     }
 
     /** Şarkı bilgisi yokken yalnızca ses çıkıp çıkmadığına bakar. */
@@ -141,7 +172,8 @@ final class Calan {
     }
 
     private static boolean duraklatilmis(MediaController m) {
-        return durum(m) == PlaybackState.STATE_PAUSED;
+        int d = durum(m);
+        return d == PlaybackState.STATE_PAUSED || d == PlaybackState.STATE_STOPPED;
     }
 
     private static Parca oku(MediaController m) {
