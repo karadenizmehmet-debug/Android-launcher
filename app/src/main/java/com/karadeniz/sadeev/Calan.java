@@ -51,6 +51,7 @@ final class Calan {
 
     private static final long SON_HOME_MS = 4000;
     private static final int EN_COK_DENEME = 2;
+    private static final long SURDURME_MS = 6000;
 
     private final Context c;
     private final Dinleyici dinleyici;
@@ -66,6 +67,7 @@ final class Calan {
     /** Ana ekrana dönülünce susarsa sürdürülecek uygulama; yoksa null */
     private String surdur;
     private int deneme;
+    private long baslangic;
 
     private final Runnable tik = new Runnable() {
         @Override
@@ -85,6 +87,7 @@ final class Calan {
     /** arkada: az önce açılan ve arka planda çalması istenen uygulama, yoksa null. */
     void basla(String arkada) {
         dur();
+        baslangic = SystemClock.elapsedRealtime();
         boolean caliyordu = ses.isMusicActive()
                 || SystemClock.elapsedRealtime() - HomeTusu.muzikliHome < SON_HOME_MS;
         surdur = caliyordu ? arkada : null;
@@ -145,6 +148,8 @@ final class Calan {
     /** Bazı uygulamalar ekrandan çıkınca susar. Kullanıcı istediyse kaldığı yerden devam ettirilir. */
     private void sustuysaSurdur(List<MediaController> acik) {
         if (surdur == null || deneme >= EN_COK_DENEME || ses.isMusicActive()) return;
+        // Kesinti yalnız ana ekrana dönerken olur; sonrasında susan müzik kullanıcının isteğiyle susmuştur
+        if (SystemClock.elapsedRealtime() - baslangic > SURDURME_MS) return;
         deneme++;
         if (acik != null) {
             for (MediaController m : acik) {
@@ -222,8 +227,15 @@ final class Calan {
     }
 
     void calDuraklat() {
+<<<<<<< HEAD
         if (secili == null) {
             karttanDurdu = ses.isMusicActive();
+=======
+        // Kullanıcı duraklattıysa kendiliğinden yeniden başlatılmasın
+        surdur = null;
+        if (secili == null) {
+            karttanDurdu = true;
+>>>>>>> main
             tus(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
         } else if (caliyor(secili)) secili.getTransportControls().pause();
         else secili.getTransportControls().play();

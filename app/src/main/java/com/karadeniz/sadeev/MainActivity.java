@@ -140,7 +140,11 @@ public class MainActivity extends Activity {
     private Kilit locks;
     private Calan media;
     /** Bu ekrandan en son açılan uygulama */
+<<<<<<< HEAD
     private static String lastLaunched = "com.karadeniz.sadeev";
+=======
+    private static String lastLaunched;
+>>>>>>> main
     private LinearLayout mediaCard;
     private FrameLayout mediaCover;
     private ImageView mediaArt;
@@ -1930,10 +1934,10 @@ public class MainActivity extends Activity {
         }));
         final boolean background = inBackground(this, pkg);
         list.addView(panelRow(getDrawable(R.drawable.ios_nota), true,
-                "Arka planda çalsın: " + (background ? "Açık" : "Kapalı"), () -> {
+                "Home'da susarsa sürdür: " + (background ? "Açık" : "Kapalı"), () -> {
             prefs.edit().putBoolean(KEY_BACKGROUND + pkg, !background).apply();
             closePanel();
-            toast(labelOf(pkg) + (background ? " ana ekranda susacak" : " ana ekranda çalmaya devam edecek"));
+            toast(labelOf(pkg) + (background ? " kendi hâline bırakıldı" : " ana ekranda çalmaya devam edecek"));
         }));
         addLockRows(list, pkg);
         list.addView(panelRow(getDrawable(R.drawable.ios_bilgi), true, "Uygulama bilgisi", new Action() {
@@ -1994,7 +1998,11 @@ public class MainActivity extends Activity {
     /** Uygulama ana ekranda da çalsın mı? YouTube Music ve YMusic için baştan açıktır. */
     private static boolean inBackground(Context c, String pkg) {
         return pkg != null && c.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_BACKGROUND + pkg,
+<<<<<<< HEAD
                 pkg.contains("karadeniz") || pkg.contains("youtube.tvmusic") || pkg.contains("youtube.music"));
+=======
+                pkg.contains("ymusic") || pkg.contains("youtube.tvmusic") || pkg.contains("youtube.music"));
+>>>>>>> main
     }
 
     /** Öndeki uygulama, ana ekranda da çalması istenen bir müzik uygulaması mı? */
