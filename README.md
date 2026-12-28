@@ -1,4 +1,4 @@
-# Karadeniz Launcher v2.2
+# Karadeniz Launcher v2.3
 
 Philips Android TV için sade ana ekran (launcher). TV kumandasıyla yönetilir.
 
@@ -55,4 +55,4 @@ APK: Releases > **latest** > `SadeEv.apk`
 
 ## Güncelleme
 
-Uygulama açılınca yeni sürüme kendisi bakar, APK'yı indirir ve **Güncelle** düğmesini gösterir. CI her derlemede sürüm kodunu artırır ve Release'e APK ile birlikte `surum.json` koyar. İmza anahtarı değişirse güncelleme kurulamaz.
+Uygulama açılınca yeni sürüme kendisi bakar, APK'yı indirir ve **Güncelle** düğmesini gösterir. CI her derlemede sürüm kodunu artırır ve Release'e APK ile birlikte `surum.json` koyar. Beklemeden denetlemek için sol üstteki sürüm yazısına gelip OK'a bas. İmza anahtarı değişirse güncelleme kurulamaz.

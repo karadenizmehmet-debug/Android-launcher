@@ -99,6 +99,7 @@ public class MainActivity extends Activity {
     private FrameLayout root;
     private View panel;
     private View panelReturn;
+    private TextView versionButton;
     private LinearLayout updateChip;
     private TextView updateText;
     private Guncelleyici updater;
@@ -211,9 +212,33 @@ public class MainActivity extends Activity {
         // Sol üst: ad + sürüm (sade, küçük)
         LinearLayout brand = new LinearLayout(this);
         brand.setOrientation(LinearLayout.HORIZONTAL);
-        brand.setGravity(Gravity.BOTTOM);
+        brand.setGravity(Gravity.CENTER_VERTICAL);
         TextView name = shadowText("Karadeniz Launcher", 20, true);
-        TextView ver = shadowText("  v" + versionName(), 14, false);
+        // Sürüm yazısı düğmedir: OK ile güncelleme hemen denetlenir
+        final TextView ver = shadowText("v" + versionName(), 14, false);
+        ver.setPadding(dp(9), dp(4), dp(9), dp(4));
+        ver.setContentDescription("Güncellemeyi denetle");
+        ver.setFocusable(true);
+        ver.setClickable(true);
+        ver.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Guncelleyici.Asama a = updater.asama();
+                if (a == Guncelleyici.Asama.YOK || a == Guncelleyici.Asama.GUNCEL
+                        || a == Guncelleyici.Asama.HATA) toast("Güncelleme denetleniyor");
+                updater.dokun();
+            }
+        });
+        ver.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean on) {
+                ver.setBackground(on ? roundRect(Color.WHITE, 0, dp(16)) : null);
+                ver.setTextColor(on ? INK : Color.WHITE);
+                ver.setShadowLayer(on ? 0 : dp(4), 0, dp(1), Color.argb(140, 0, 0, 0));
+                if (on) focusedName.setText("Güncellemeyi denetle");
+            }
+        });
+        versionButton = ver;
         brand.addView(name);
         brand.addView(ver);
         FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
@@ -477,7 +502,9 @@ public class MainActivity extends Activity {
     }
 
     private void showUpdate(Guncelleyici.Asama a, String text) {
-        boolean show = a != Guncelleyici.Asama.YOK;
+        // "Güncel" yanıtı kısa bir ileti; ekranda düğme olarak kalmasın
+        if (a == Guncelleyici.Asama.GUNCEL) toast(text);
+        boolean show = a != Guncelleyici.Asama.YOK && a != Guncelleyici.Asama.GUNCEL;
         // Odak görünmez olacak düğmede kalmasın
         if (!show && updateChip.hasFocus()) focusFirstTile();
         updateChip.setVisibility(show ? View.VISIBLE : View.GONE);
@@ -748,6 +775,7 @@ public class MainActivity extends Activity {
         headerPill.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         shelf.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         updateChip.setFocusable(false);
+        versionButton.setFocusable(false);
         sheet.setTranslationX(dp(430));
         sheet.animate().translationX(0).setDuration(200).start();
         panel = shade;
@@ -764,6 +792,7 @@ public class MainActivity extends Activity {
         root.removeView(panel);
         panel = null;
         panelReturn = null;
+        versionButton.setFocusable(true);
         headerPill.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
         updateChip.setFocusable(true);
     }
