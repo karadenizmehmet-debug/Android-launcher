@@ -33,6 +33,7 @@ final class Calan {
         String sanatci;
         Bitmap kapak;
         boolean caliyor;
+        boolean izinVar;
         /** Bilinmiyorsa 0 */
         long sureMs;
         long konumMs;
@@ -56,6 +57,7 @@ final class Calan {
     /** Kartta en son çalarken görülen uygulama: duraklatılınca kart kalsın, devam ettirilebilsin. */
     private String sonPaket;
     private boolean izinsizGorunur;
+    private boolean izinVar;
 
     private final Runnable tik = new Runnable() {
         @Override
@@ -85,11 +87,12 @@ final class Calan {
         List<MediaController> acik;
         try {
             acik = oturumlar.getActiveSessions(new ComponentName(c, MedyaErisimi.class));
+            izinVar = true;
         } catch (SecurityException e) {
-            izinsizBak();
+            izinVar = false;
+            oturumsuzBak();
             return;
         }
-        izinsizGorunur = false;
         MediaController bulunan = null;
         for (MediaController m : acik) {
             if (caliyor(m)) {
@@ -98,12 +101,20 @@ final class Calan {
             }
             if (bulunan == null && m.getPackageName().equals(sonPaket) && duraklatilmis(m)) bulunan = m;
         }
+        if (bulunan == null) {
+            // Bazı uygulamalar çaldığını sisteme bildirmez ama sesi duyulur
+            sonPaket = null;
+            oturumsuzBak();
+            return;
+        }
+        izinsizGorunur = false;
         secili = bulunan;
-        sonPaket = bulunan == null ? null : bulunan.getPackageName();
-        dinleyici.degisti(bulunan == null ? null : oku(bulunan));
+        sonPaket = bulunan.getPackageName();
+        dinleyici.degisti(oku(bulunan));
     }
 
-    private void izinsizBak() {
+    /** Şarkı bilgisi yokken yalnızca ses çıkıp çıkmadığına bakar. */
+    private void oturumsuzBak() {
         secili = null;
         boolean caliyor = ses.isMusicActive();
         if (caliyor) izinsizGorunur = true;
@@ -113,6 +124,7 @@ final class Calan {
         }
         Parca p = new Parca();
         p.caliyor = caliyor;
+        p.izinVar = izinVar;
         dinleyici.degisti(p);
     }
 

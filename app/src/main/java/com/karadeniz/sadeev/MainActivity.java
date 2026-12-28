@@ -776,8 +776,8 @@ public class MainActivity extends Activity {
         boolean known = p.paket != null;
         String app = known ? labelOf(p.paket) : "";
         setIfNew(mediaTitle, !known ? "Müzik çalıyor" : p.ad != null ? p.ad : app);
-        setIfNew(mediaArtist, !known ? "Şarkı adı için kapağa gel, OK'a bas" : p.sanatci != null ? p.sanatci : app);
-        mediaCover.setContentDescription(known ? app + " uygulamasını aç" : "Şarkı adını ve kapağını göster");
+        setIfNew(mediaArtist, !known ? (p.izinVar ? "Şarkı adı bildirilmedi" : "Şarkı adı için kapağa gel, OK'a bas") : p.sanatci != null ? p.sanatci : app);
+        mediaCover.setContentDescription(known ? app + " uygulamasını aç" : p.izinVar ? "Çalan müzik" : "Şarkı adını ve kapağını göster");
         mediaPlayIcon.setImageResource(p.caliyor ? R.drawable.ios_duraklat : R.drawable.ios_cal);
         mediaBar.setVisibility(p.sureMs > 0 ? View.VISIBLE : View.INVISIBLE);
         if (p.sureMs > 0) mediaFill.setScaleX(Math.max(0f, Math.min(1f, p.konumMs / (float) p.sureMs)));
@@ -838,7 +838,9 @@ public class MainActivity extends Activity {
     private void openMedia() {
         if (mediaNow == null) return;
         final String pkg = mediaNow.paket;
-        if (pkg == null) showMediaAccess();
+        if (pkg == null) {
+            if (!mediaNow.izinVar) showMediaAccess();
+        }
         else if (locks.kilitli(pkg)) askPin(labelOf(pkg), () -> launch(pkg));
         else launch(pkg);
     }
