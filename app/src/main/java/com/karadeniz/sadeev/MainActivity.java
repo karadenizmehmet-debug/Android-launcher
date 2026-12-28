@@ -660,6 +660,7 @@ public class MainActivity extends Activity {
         LinearLayout side = new LinearLayout(this);
         side.setOrientation(LinearLayout.VERTICAL);
         side.setClipChildren(false);
+        side.setClipToPadding(false);
         side.setPadding(dp(14), 0, 0, 0);
         mediaTitle = panelText("", 15, true);
         mediaTitle.setSingleLine(true);
