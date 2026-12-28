@@ -1,22 +1,22 @@
-# Karadeniz Launcher v3.0
+# Karadeniz Launcher v3.1
 
 Philips Android TV için sade ana ekran (launcher). TV kumandasıyla yönetilir.
 
 Mehmet Karadeniz, 2026-2027
 
 ## Görünüm
-- Tam ekran duvar kâğıdı (gece / gündüz için ayrı)
+- Tam ekran duvar kâğıdı
 - Altta buzlu cam rafta tek sıra uygulama kutucuğu (16:9 banner), odaklanınca büyür ve beyaz çerçeve alır
-- Solda ad + sürüm, büyük saat ve tarih; sağ üstte HDMI girişleri, Arka plan, Gece/Gündüz, Paylaş, TV ayarları
+- Solda ad + sürüm, büyük saat ve tarih; sağ üstte Kaynak, Arka plan, TV ayarları
 
 ## Özellikler
 - **+ Uygulama Ekle** kutucuğu: sağdan açılan listede OK ile ekle veya çıkar
 - Kutucukta **OK'a uzun bas** (veya Menü tuşu): Sola taşı / Sağa taşı / Kaldır / Uygulama bilgisi
-- Seçimler ve tema TV'de kalıcı olarak saklanır
+- Seçimler TV'de kalıcı olarak saklanır
 - Kaldırılan uygulamalar listeden kendiliğinden düşer
 
-- **HDMI düğmeleri:** TV'nin girişleri üstte listelenir, OK ile geçilir. Bağlı olmayan soluk görünür
-- **Arka plan:** Hazır olanlar (11 adet 4K fotoğraf veya gece/gündüz) ve Yüklenenler ayrı listede
+- **Kaynak:** HDMI girişleri listelenir, OK ile geçilir
+- **Arka plan:** Hazır olanlar (11 adet 4K fotoğraf ve iki dalga deseni) ve Yüklenenler ayrı listede
 - **Telefondan gönder:** QR okutulur, fotoğraf ev ağından TV'ye gider. Sayfa yalnız panel açıkken çalışır, adres her seferinde değişir
 - **Gelen dosyaları al:** açılırsa TV'nin Download klasörüne gönderilen fotoğraflar (uzun kenarı en az 1280 piksel) Yüklenenler'e eklenir. En çok 60 fotoğraf saklanır
 - **Sırayla değiştir:** 1 dakikadan 24 saate kadar; kaynak hepsi, hazır olanlar veya yüklenenler

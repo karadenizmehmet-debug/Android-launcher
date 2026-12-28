@@ -66,7 +66,6 @@ public class MainActivity extends Activity {
 
     private static final String PREFS = "sadeev";
     private static final String KEY_FAVS = "favs";
-    private static final String KEY_NIGHT = "night";
     private static final String KEY_INIT = "init";
     private static final String KEY_WALL = "duvar";
     /** Yüklenen fotoğraf seçiliyse KEY_WALL bu ekle başlar. */
@@ -91,6 +90,7 @@ public class MainActivity extends Activity {
 
     /** Kayıtlı ad, görünen ad, 4K görsel, küçük önizleme. Kaynaklar README'de. */
     private static final Object[][] WALLS = {
+            {"gunduz", "Gündüz dalgaları", R.drawable.wall_day, R.drawable.kucuk_gunduz},
             {"kutup_isigi", "Kutup ışığı", R.drawable.duvar_kutup_isigi, R.drawable.kucuk_kutup_isigi},
             {"deniz_kayasi", "Deniz kayası", R.drawable.duvar_deniz_kayasi, R.drawable.kucuk_deniz_kayasi},
             {"yildizli_dag", "Yıldızlı dağ", R.drawable.duvar_yildizli_dag, R.drawable.kucuk_yildizli_dag},
@@ -106,7 +106,6 @@ public class MainActivity extends Activity {
 
     private SharedPreferences prefs;
     private PackageManager pm;
-    private boolean night;
 
     private ImageView wallpaper;
     private LinearLayout row;
@@ -123,9 +122,6 @@ public class MainActivity extends Activity {
     private TextView updateText;
     private Guncelleyici updater;
     private LinearLayout headerPill;
-    private ImageView themeIcon;
-    private LinearLayout hdmiBox;
-    private String hdmiShown = "";
     private String wallShown = "";
     private LinearLayout weatherBox;
     private ImageView weatherIcon;
@@ -165,7 +161,11 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         pm = getPackageManager();
-        night = prefs.getBoolean(KEY_NIGHT, true);
+        // 3.0 ve öncesindeki gece / gündüz seçimi: gündüz kullanan aynı arka planı görmeye devam etsin
+        if (prefs.contains("night")) {
+            boolean day = !prefs.getBoolean("night", true) && prefs.getString(KEY_WALL, "").isEmpty();
+            prefs.edit().remove("night").putString(KEY_WALL, day ? "gunduz" : prefs.getString(KEY_WALL, "")).apply();
+        }
         locks = new Kilit(prefs);
         weather = new HavaDurumu(this::showWeather);
 
@@ -196,7 +196,6 @@ public class MainActivity extends Activity {
         updater.bak();
         handler.removeCallbacks(clockTick);
         handler.post(clockTick);
-        buildHdmi();
         buildRow(false);
         checkInbox();
     }
@@ -319,7 +318,7 @@ public class MainActivity extends Activity {
         blp.setMargins(dp(48), dp(34), 0, 0);
         root.addView(brand, blp);
 
-        // Sağ üst: yarı saydam hap — gece/gündüz, paylaş, ayarlar, saat
+        // Sağ üst: yarı saydam hap — kaynak, arka plan, ayarlar
         headerPill = new LinearLayout(this);
         headerPill.setOrientation(LinearLayout.HORIZONTAL);
         headerPill.setGravity(Gravity.CENTER_VERTICAL);
@@ -327,33 +326,12 @@ public class MainActivity extends Activity {
         headerPill.setClipChildren(false);
         headerPill.setClipToPadding(false);
 
-        hdmiBox = new LinearLayout(this);
-        hdmiBox.setGravity(Gravity.CENTER_VERTICAL);
-        hdmiBox.setClipChildren(false);
-        headerPill.addView(hdmiBox);
-
+        headerPill.addView(roundButton(new ImageView(this), R.drawable.ios_kaynak, "Kaynak", v -> showSources()));
         headerPill.addView(roundButton(new ImageView(this), R.drawable.ios_resim, "Arka plan",
                 new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
                         showWallpaperPicker();
-                    }
-                }));
-        themeIcon = new ImageView(this);
-        headerPill.addView(roundButton(themeIcon, night ? R.drawable.ios_gunes : R.drawable.ios_ay,
-                "Gece / gündüz", new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        night = !night;
-                        prefs.edit().putBoolean(KEY_NIGHT, night).apply();
-                        applyTheme();
-                    }
-                }));
-        headerPill.addView(roundButton(new ImageView(this), R.drawable.ios_paylas, "Paylaş",
-                new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        shareApp();
                     }
                 }));
         headerPill.addView(roundButton(new ImageView(this), R.drawable.ios_ayar, "TV ayarları",
@@ -464,22 +442,17 @@ public class MainActivity extends Activity {
         root.addView(footer, flp);
 
         setContentView(root);
-        applyTheme();
-        buildRow(true);
-        updateClock();
-    }
-
-    private void applyTheme() {
-        applyWallpaper();
-        themeIcon.setImageResource(night ? R.drawable.ios_gunes : R.drawable.ios_ay);
         headerPill.setBackground(glass(dp(30)));
         shelf.setBackground(glass(dp(34)));
+        applyWallpaper();
+        buildRow(true);
+        updateClock();
     }
 
     /** Seçili arka planı ekran boyutunda, arayüzü bekletmeden açar. */
     private void applyWallpaper() {
         String chosen = prefs.getString(KEY_WALL, "");
-        int res = night ? R.drawable.wall_night : R.drawable.wall_day;
+        int res = R.drawable.wall_night;
         File photo = null;
         if (chosen.startsWith(FILE_PREFIX)) {
             File f = Fotograflar.dosya(this, chosen.substring(FILE_PREFIX.length()));
@@ -488,7 +461,7 @@ public class MainActivity extends Activity {
         } else {
             for (Object[] w : WALLS) if (w[0].equals(chosen)) res = (Integer) w[2];
         }
-        final String key = chosen + (chosen.isEmpty() ? night : "");
+        final String key = chosen.isEmpty() ? "gece" : chosen;
         if (key.equals(wallShown)) return;
         wallShown = key;
         final int id = res;
@@ -617,72 +590,43 @@ public class MainActivity extends Activity {
         weatherText.setText("Akşehir, " + h.durum.toLowerCase(TR) + "  " + h.enYuksek + "° / " + h.enDusuk + "°");
     }
 
-    /** HDMI düğmeleri: bağlı olmayan giriş soluk görünür. */
-    private void buildHdmi() {
-        List<HdmiGirisleri.Giris> list = HdmiGirisleri.listele(this);
-        StringBuilder key = new StringBuilder();
-        for (HdmiGirisleri.Giris g : list) key.append(g.id).append(g.ad).append(g.bagli).append('|');
-        if (key.toString().equals(hdmiShown)) return;
-        hdmiShown = key.toString();
-        // Odak silinecek düğmede kalmasın
-        if (hdmiBox.hasFocus()) focusFirstTile();
-        hdmiBox.removeAllViews();
-        for (HdmiGirisleri.Giris g : list) hdmiBox.addView(hdmiButton(g));
-        if (list.isEmpty()) return;
-        View line = new View(this);
-        line.setBackgroundColor(Color.argb(80, 255, 255, 255));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Math.max(1, dp(1)), dp(22));
-        lp.setMargins(dp(4), 0, dp(8), 0);
-        hdmiBox.addView(line, lp);
+    /** TV'nin HDMI girişleri. Kendini tanıtan cihaz kendi adıyla görünür. */
+    private void showSources() {
+        List<HdmiGirisleri.Giris> inputs = HdmiGirisleri.listele(this);
+        LinearLayout list = openPanel("Kaynak", inputs.isEmpty()
+                ? "Bu TV HDMI girişlerini bildirmedi. Kumandadaki SOURCES tuşunu kullan."
+                : "Geçmek için OK, kapatmak için Geri.");
+        View first = null;
+        for (final HdmiGirisleri.Giris g : inputs) {
+            View r = panelRow(getDrawable(R.drawable.ios_kaynak), true, sourceLabel(g), () -> {
+                closePanel();
+                openHdmi(g.id, g.ad);
+            });
+            list.addView(r);
+            // Bağlı bir cihaz varsa imleç onda başlasın
+            if (first == null && g.bagli) first = r;
+        }
+        if (inputs.isEmpty()) list.addView(panelRow(getDrawable(R.drawable.ios_solok), true, "Kapat", this::closePanel));
+        (first != null ? first : list.getChildAt(0)).requestFocus();
     }
 
-    private void openHdmi(HdmiGirisleri.Giris g) {
+    private static String sourceLabel(HdmiGirisleri.Giris g) {
+        String name = g.ad.equals(g.sira) ? g.ad : g.ad + " (" + g.sira + ")";
+        return g.bagli ? name : name + ", bağlı değil";
+    }
+
+    private void openHdmi(String id, String name) {
         try {
-            startActivity(HdmiGirisleri.ac(g.id));
+            startActivity(HdmiGirisleri.ac(id));
         } catch (ActivityNotFoundException | SecurityException e) {
-            toast(g.ad + " açılamadı");
+            toast(name + " açılamadı");
         }
     }
 
-    private View hdmiButton(final HdmiGirisleri.Giris g) {
-        final TextView t = new TextView(this);
-        t.setText(g.ad);
-        t.setTextSize(15);
-        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        t.setSingleLine(true);
-        t.setEllipsize(TextUtils.TruncateAt.END);
-        t.setMaxWidth(dp(120));
-        t.setGravity(Gravity.CENTER);
-        t.setPadding(dp(11), 0, dp(11), 0);
-        t.setFocusable(true);
-        t.setClickable(true);
-        t.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                openHdmi(g);
-            }
-        });
-        View.OnFocusChangeListener f = new View.OnFocusChangeListener() {
-            @Override
-            public void onFocusChange(View v, boolean on) {
-                t.setBackground(on ? roundRect(Color.WHITE, 0, dp(22)) : null);
-                t.setTextColor(on ? INK : g.bagli ? Color.WHITE : Color.argb(140, 255, 255, 255));
-                if (on) focusedName.setText(g.bagli ? g.ad : g.ad + " (bağlı cihaz yok)");
-            }
-        };
-        t.setOnFocusChangeListener(f);
-        f.onFocusChange(t, false);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44));
-        lp.rightMargin = dp(4);
-        t.setLayoutParams(lp);
-        return t;
-    }
-
-    /** Buzlu cam yüzey: gece koyu, gündüz açık ton; ince parlak kenar. */
+    /** Buzlu cam yüzey: ince parlak kenar; açık renkli fotoğrafta da beyaz yazı okunsun diye koyu. */
     private GradientDrawable glass(int radius) {
-        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, night
-                ? new int[]{Color.argb(70, 255, 255, 255), Color.argb(34, 255, 255, 255)}
-                : new int[]{Color.argb(90, 8, 34, 66), Color.argb(120, 8, 34, 66)});
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{Color.argb(80, 40, 60, 95), Color.argb(110, 15, 27, 46)});
         g.setCornerRadius(radius);
         g.setStroke(Math.max(1, dp(1)), Color.argb(70, 255, 255, 255));
         return g;
@@ -949,7 +893,7 @@ public class MainActivity extends Activity {
         LinearLayout sheet = new LinearLayout(this);
         sheet.setOrientation(LinearLayout.VERTICAL);
         sheet.setPadding(dp(22), dp(24), dp(22), dp(14));
-        sheet.setBackground(roundRect(night ? Color.parseColor("#F21B2740") : Color.parseColor("#F7F3F6FA"), 0, dp(32)));
+        sheet.setBackground(roundRect(Color.parseColor("#F21B2740"), 0, dp(32)));
         TextView t = panelText(title, 24, true);
         t.setPadding(dp(10), 0, dp(10), 0);
         sheet.addView(t);
@@ -1010,7 +954,7 @@ public class MainActivity extends Activity {
         TextView t = new TextView(this);
         t.setText(s);
         t.setTextSize(sp);
-        t.setTextColor(night ? Color.WHITE : INK);
+        t.setTextColor(Color.WHITE);
         t.setTypeface(Typeface.create(bold ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
         return t;
     }
@@ -1035,9 +979,8 @@ public class MainActivity extends Activity {
         View.OnFocusChangeListener f = new View.OnFocusChangeListener() {
             @Override
             public void onFocusChange(View v, boolean on) {
-                // Gece beyaz, gündüz koyu odak: iki temada da seçili satır açıkça görünür
-                int back = night ? Color.WHITE : INK;
-                int text = on ? (night ? INK : Color.WHITE) : (night ? Color.WHITE : INK);
+                int back = Color.WHITE;
+                int text = on ? INK : Color.WHITE;
                 r.setBackground(on ? roundRect(back, 0, dp(18)) : null);
                 t.setTextColor(text);
                 if (tinted) i.setColorFilter(text, PorterDuff.Mode.SRC_IN);
@@ -1084,7 +1027,7 @@ public class MainActivity extends Activity {
                 }
             });
             r.addView(mark, new LinearLayout.LayoutParams(dp(24), dp(24)));
-            mark.setColorFilter(night ? Color.WHITE : INK, PorterDuff.Mode.SRC_IN);
+            mark.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
             list.addView(r);
         }
         if (list.getChildCount() > 0) list.getChildAt(0).requestFocus();
@@ -1108,8 +1051,8 @@ public class MainActivity extends Activity {
         panelBack = this::showWallpaperPicker;
         String chosen = prefs.getString(KEY_WALL, "");
         List<ImageView> marks = new ArrayList<>();
-        View first = wallRow(list, marks, "", "Gece / gündüz",
-                resThumb(night ? R.drawable.wall_night : R.drawable.wall_day, 4), chosen);
+        View first = wallRow(list, marks, "", "Gece dalgaları",
+                resThumb(R.drawable.wall_night, 4), chosen);
         for (Object[] w : WALLS) {
             View r = wallRow(list, marks, (String) w[0], (String) w[1], resThumb((Integer) w[3], 1), chosen);
             if (w[0].equals(chosen)) first = r;
@@ -1242,7 +1185,7 @@ public class MainActivity extends Activity {
         m.setTag("mark");
         m.setImageResource(R.drawable.ios_onay);
         m.setVisibility(on ? View.VISIBLE : View.INVISIBLE);
-        m.setColorFilter(night ? Color.WHITE : INK, PorterDuff.Mode.SRC_IN);
+        m.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
         return m;
     }
 
@@ -1451,9 +1394,9 @@ public class MainActivity extends Activity {
                 else p.digit(k.charAt(0) - '0');
             });
             View.OnFocusChangeListener f = (v, on) -> {
-                int base = night ? Color.WHITE : INK;
+                int base = Color.WHITE;
                 b.setBackground(roundRect(on ? base : (base & 0xFFFFFF) | 0x1E000000, 0, dp(20)));
-                b.setTextColor(on ? (night ? INK : Color.WHITE) : base);
+                b.setTextColor(on ? INK : base);
             };
             b.setOnFocusChangeListener(f);
             f.onFocusChange(b, false);
@@ -1560,21 +1503,6 @@ public class MainActivity extends Activity {
                     Uri.parse("package:" + pkg)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (ActivityNotFoundException e) {
             toast("Uygulama bilgisi açılamadı");
-        }
-    }
-
-    private void shareApp() {
-        Intent send = new Intent(Intent.ACTION_SEND);
-        send.setType("text/plain");
-        send.putExtra(Intent.EXTRA_SUBJECT, "Karadeniz Launcher");
-        send.putExtra(Intent.EXTRA_TEXT, "Karadeniz Launcher v" + versionName()
-                + " — Android TV için sade ana ekran.\n"
-                + "https://github.com/karadenizmehmet-debug/Android-launcher\n"
-                + "Mehmet Karadeniz, 2026-2027");
-        try {
-            startActivity(Intent.createChooser(send, "Paylaş"));
-        } catch (ActivityNotFoundException e) {
-            toast("Bu TV'de paylaşım uygulaması yok");
         }
     }
 
