@@ -29,6 +29,8 @@ import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
@@ -76,6 +78,7 @@ final class TelefondanAl {
         if (uyanik != null) uyanik.acquire();
         if (yayin != null) yayin.acquire();
         new Thread(this::dinle, "telefondan-al").start();
+        new Thread(() -> tanit(ip), "telefondan-tanit").start();
     }
 
     String adres() {
@@ -148,6 +151,30 @@ final class TelefondanAl {
             }
         } catch (IOException | RuntimeException ignored) {
             // Bağlantı koptu ya da istek bozuk: telefon yeniden dener
+        }
+    }
+
+    /**
+     * Bazı modemlerde telefonun "bu adres kimde?" sorusu TV'ye ulaşmaz ve sayfa açılmaz.
+     * Panel açıkken TV ev ağındaki adreslere boş birer paket yollar; telefon TV'yi böyle tanır.
+     */
+    private void tanit(InetAddress ip) {
+        byte[] a = ip.getAddress();
+        try (DatagramSocket s = new DatagramSocket(0, ip)) {
+            while (!kapali) {
+                for (int i = 1; i < 255 && !kapali; i++) {
+                    if (i == (ip.getAddress()[3] & 0xFF)) continue;
+                    a[3] = (byte) i;
+                    try {
+                        s.send(new DatagramPacket(new byte[0], 0, InetAddress.getByAddress(a), 9));
+                    } catch (IOException ignored) {
+                        // O adreste cihaz yok
+                    }
+                    Thread.sleep(4);
+                }
+                Thread.sleep(3000);
+            }
+        } catch (IOException | InterruptedException ignored) {
         }
     }
 

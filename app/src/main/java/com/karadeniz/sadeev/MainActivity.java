@@ -78,6 +78,7 @@ public class MainActivity extends Activity {
     private static final String KEY_SLIDE_FROM = "sira_kaynak";
     private static final String KEY_SLIDE_AT = "sira_son";
     private static final String KEY_SLIDE_PICKS = "sira_secilen";
+    private static final String KEY_BACKGROUND = "arkada_calsin:";
     private static final String KEY_INBOX = "gelenleri_al";
     private static final int ASK_PHOTOS = 7;
     private static final int[] SLIDE_MIN = {0, 1, 5, 10, 15, 30, 60, 120, 180, 360, 720, 1440};
@@ -138,6 +139,8 @@ public class MainActivity extends Activity {
     private HavaDurumu weather;
     private Kilit locks;
     private Calan media;
+    /** Bu ekrandan en son açılan uygulama */
+    private String lastLaunched;
     private LinearLayout mediaCard;
     private FrameLayout mediaCover;
     private ImageView mediaArt;
@@ -215,7 +218,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         updater.bak();
-        media.basla();
+        media.basla(inBackground(lastLaunched) ? lastLaunched : null);
         handler.removeCallbacks(clockTick);
         handler.post(clockTick);
         buildRow(false);
@@ -776,8 +779,8 @@ public class MainActivity extends Activity {
         boolean known = p.paket != null;
         String app = known ? labelOf(p.paket) : "";
         setIfNew(mediaTitle, !known ? "Müzik çalıyor" : p.ad != null ? p.ad : app);
-        setIfNew(mediaArtist, !known ? "Şarkı adı için kapağa gel, OK'a bas" : p.sanatci != null ? p.sanatci : app);
-        mediaCover.setContentDescription(known ? app + " uygulamasını aç" : "Şarkı adını ve kapağını göster");
+        setIfNew(mediaArtist, !known ? (p.izinVar ? "Şarkı adı bildirilmedi" : "Şarkı adı için kapağa gel, OK'a bas") : p.sanatci != null ? p.sanatci : app);
+        mediaCover.setContentDescription(known ? app + " uygulamasını aç" : p.izinVar ? "Çalan müzik" : "Şarkı adını ve kapağını göster");
         mediaPlayIcon.setImageResource(p.caliyor ? R.drawable.ios_duraklat : R.drawable.ios_cal);
         mediaBar.setVisibility(p.sureMs > 0 ? View.VISIBLE : View.INVISIBLE);
         if (p.sureMs > 0) mediaFill.setScaleX(Math.max(0f, Math.min(1f, p.konumMs / (float) p.sureMs)));
@@ -838,7 +841,9 @@ public class MainActivity extends Activity {
     private void openMedia() {
         if (mediaNow == null) return;
         final String pkg = mediaNow.paket;
-        if (pkg == null) showMediaAccess();
+        if (pkg == null) {
+            if (!mediaNow.izinVar) showMediaAccess();
+        }
         else if (locks.kilitli(pkg)) askPin(labelOf(pkg), () -> launch(pkg));
         else launch(pkg);
     }
@@ -1921,6 +1926,13 @@ public class MainActivity extends Activity {
             @Override
             public void run() { moveTile(pkg, 1); }
         }));
+        final boolean background = inBackground(pkg);
+        list.addView(panelRow(getDrawable(R.drawable.ios_nota), true,
+                "Arka planda çalsın: " + (background ? "Açık" : "Kapalı"), () -> {
+            prefs.edit().putBoolean(KEY_BACKGROUND + pkg, !background).apply();
+            closePanel();
+            toast(labelOf(pkg) + (background ? " ana ekranda susacak" : " ana ekranda çalmaya devam edecek"));
+        }));
         addLockRows(list, pkg);
         list.addView(panelRow(getDrawable(R.drawable.ios_bilgi), true, "Uygulama bilgisi", new Action() {
             @Override
@@ -1971,9 +1983,16 @@ public class MainActivity extends Activity {
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
             startActivity(i);
+            lastLaunched = pkg;
         } catch (ActivityNotFoundException | SecurityException e) {
             toast("Uygulama açılamadı");
         }
+    }
+
+    /** Uygulama ekrandan çıkınca susarsa sürdürülsün mü? YMusic için baştan açıktır. */
+    private boolean inBackground(String pkg) {
+        return pkg != null && prefs.getBoolean(KEY_BACKGROUND + pkg,
+                (pkg + " " + labelOf(pkg)).toLowerCase(Locale.US).contains("ymusic"));
     }
 
     private Intent launchIntent(String pkg) {
