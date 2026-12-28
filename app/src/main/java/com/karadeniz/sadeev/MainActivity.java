@@ -140,7 +140,7 @@ public class MainActivity extends Activity {
     private Kilit locks;
     private Calan media;
     /** Bu ekrandan en son açılan uygulama */
-    private String lastLaunched;
+    private static String lastLaunched;
     private LinearLayout mediaCard;
     private FrameLayout mediaCover;
     private ImageView mediaArt;
@@ -218,7 +218,9 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         updater.bak();
-        media.basla(inBackground(lastLaunched) ? lastLaunched : null);
+        // Arka plan, müzik üstünde açılan ekrandan değiştirilmiş olabilir
+        applyWallpaper();
+        media.basla(inBackground(this, lastLaunched) ? lastLaunched : null);
         handler.removeCallbacks(clockTick);
         handler.post(clockTick);
         buildRow(false);
@@ -778,7 +780,7 @@ public class MainActivity extends Activity {
         }
         boolean known = p.paket != null;
         String app = known ? labelOf(p.paket) : "";
-        setIfNew(mediaTitle, !known ? "Müzik çalıyor" : p.ad != null ? p.ad : app);
+        setIfNew(mediaTitle, !known ? (p.caliyor ? "Müzik çalıyor" : "Müzik duraklatıldı") : p.ad != null ? p.ad : app);
         setIfNew(mediaArtist, !known ? (p.izinVar ? "Şarkı adı bildirilmedi" : "Şarkı adı için kapağa gel, OK'a bas") : p.sanatci != null ? p.sanatci : app);
         mediaCover.setContentDescription(known ? app + " uygulamasını aç" : p.izinVar ? "Çalan müzik" : "Şarkı adını ve kapağını göster");
         mediaPlayIcon.setImageResource(p.caliyor ? R.drawable.ios_duraklat : R.drawable.ios_cal);
@@ -1926,7 +1928,7 @@ public class MainActivity extends Activity {
             @Override
             public void run() { moveTile(pkg, 1); }
         }));
-        final boolean background = inBackground(pkg);
+        final boolean background = inBackground(this, pkg);
         list.addView(panelRow(getDrawable(R.drawable.ios_nota), true,
                 "Arka planda çalsın: " + (background ? "Açık" : "Kapalı"), () -> {
             prefs.edit().putBoolean(KEY_BACKGROUND + pkg, !background).apply();
@@ -1989,10 +1991,16 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Uygulama ekrandan çıkınca susarsa sürdürülsün mü? YMusic için baştan açıktır. */
-    private boolean inBackground(String pkg) {
-        return pkg != null && prefs.getBoolean(KEY_BACKGROUND + pkg,
-                (pkg + " " + labelOf(pkg)).toLowerCase(Locale.US).contains("ymusic"));
+    /** Uygulama ana ekranda da çalsın mı? YouTube Music ve YMusic için baştan açıktır. */
+    private static boolean inBackground(Context c, String pkg) {
+        return pkg != null && c.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_BACKGROUND + pkg,
+                pkg.contains("ymusic") || pkg.contains("youtube.tvmusic") || pkg.contains("youtube.music"));
+    }
+
+    /** Öndeki uygulama, ana ekranda da çalması istenen bir müzik uygulaması mı? */
+    static boolean muzikAcik(Context c) {
+        for (String p : Calan.calanlar(c)) if (inBackground(c, p)) return true;
+        return inBackground(c, lastLaunched);
     }
 
     private Intent launchIntent(String pkg) {
