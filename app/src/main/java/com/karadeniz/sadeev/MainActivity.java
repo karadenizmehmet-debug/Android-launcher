@@ -29,6 +29,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.TransitionDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -132,6 +133,18 @@ public class MainActivity extends Activity {
     private TextView weatherText;
     private HavaDurumu weather;
     private Kilit locks;
+    private Calan media;
+    private LinearLayout mediaCard;
+    private FrameLayout mediaCover;
+    private ImageView mediaArt;
+    private TextView mediaTitle;
+    private TextView mediaArtist;
+    private ImageView mediaPlayIcon;
+    private View mediaBar;
+    private View mediaFill;
+    private Calan.Parca mediaNow;
+    /** Karttaki kapağın ait olduğu şarkı: kapak her saniye yeniden çizilmesin. */
+    private String mediaArtKey;
     private TelefondanAl phone;
     private Action panelBack;
     private PinInput pinInput;
@@ -171,6 +184,7 @@ public class MainActivity extends Activity {
         }
         locks = new Kilit(prefs);
         weather = new HavaDurumu(this::showWeather);
+        media = new Calan(this, this::showMedia);
 
         if (!prefs.getBoolean(KEY_INIT, false)) {
             seedFavorites();
@@ -197,6 +211,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         updater.bak();
+        media.basla();
         handler.removeCallbacks(clockTick);
         handler.post(clockTick);
         buildRow(false);
@@ -206,6 +221,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        media.dur();
         handler.removeCallbacks(clockTick);
         // Ekrandan çıkınca telefona açılan kapı da kapansın
         if (phone != null) closePanel();
@@ -371,7 +387,10 @@ public class MainActivity extends Activity {
         dateView = shadowText("", 18, true);
         beside.addView(dateView, wrap());
         beside.addView(weatherView(), wrap());
-        time.addView(beside);
+        time.addView(beside, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        time.setClipChildren(false);
+        time.setClipToPadding(false);
+        time.addView(mediaView());
 
         // Güncelleme hazır olunca sürüm yazısının yanında çıkan düğme
         updateChip = new LinearLayout(this);
@@ -593,6 +612,7 @@ public class MainActivity extends Activity {
         weatherIcon = new ImageView(this);
         weatherBox.addView(weatherIcon, new LinearLayout.LayoutParams(dp(20), dp(20)));
         weatherText = shadowText("", 15, true);
+        weatherText.setEllipsize(TextUtils.TruncateAt.END);
         weatherText.setPadding(dp(8), 0, 0, 0);
         weatherBox.addView(weatherText);
         return weatherBox;
@@ -604,6 +624,197 @@ public class MainActivity extends Activity {
         weatherIcon.setImageResource(h.simge);
         weatherText.setText("Akşehir " + h.derece + "°, " + h.durum.toLowerCase(TR)
                 + "   " + h.enYuksek + "° / " + h.enDusuk + "°");
+    }
+
+    // ------------------------------------------------------------------ çalan müzik
+
+    /** Saatin sağındaki kart: kapak, şarkı, ilerleme ve düğmeler. Müzik yokken yer kaplamaz. */
+    private View mediaView() {
+        mediaCard = new LinearLayout(this);
+        mediaCard.setGravity(Gravity.CENTER_VERTICAL);
+        mediaCard.setPadding(dp(12), dp(12), dp(12), dp(12));
+        mediaCard.setClipChildren(false);
+        mediaCard.setClipToPadding(false);
+        mediaCard.setVisibility(View.GONE);
+
+        mediaCover = new FrameLayout(this);
+        mediaCover.setId(View.generateViewId());
+        mediaCover.setFocusable(true);
+        mediaCover.setClickable(true);
+        mediaCover.setOutlineProvider(rounded(dp(TILE_RADIUS)));
+        mediaCover.setClipToOutline(true);
+        mediaCover.setBackgroundColor(Color.argb(36, 255, 255, 255));
+        mediaCover.setNextFocusLeftId(mediaCover.getId());
+        mediaArt = new ImageView(this);
+        mediaCover.addView(mediaArt, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        mediaCover.setOnClickListener(v -> openMedia());
+        mediaCover.setOnFocusChangeListener((v, on) -> {
+            float scale = on ? 1.06f : 1f;
+            v.animate().scaleX(scale).scaleY(scale).setDuration(140).start();
+            mediaCover.setForeground(on ? focusRing(TILE_RADIUS) : null);
+            if (on) focusedName.setText(mediaCover.getContentDescription());
+        });
+        mediaCard.addView(mediaCover, new LinearLayout.LayoutParams(dp(88), dp(88)));
+
+        LinearLayout side = new LinearLayout(this);
+        side.setOrientation(LinearLayout.VERTICAL);
+        side.setClipChildren(false);
+        side.setPadding(dp(14), 0, 0, 0);
+        mediaTitle = panelText("", 15, true);
+        mediaTitle.setSingleLine(true);
+        // Uzun şarkı adı kayarak okunur
+        mediaTitle.setEllipsize(TextUtils.TruncateAt.MARQUEE);
+        mediaTitle.setMarqueeRepeatLimit(-1);
+        mediaTitle.setSelected(true);
+        side.addView(mediaTitle);
+        mediaArtist = panelText("", 12, false);
+        mediaArtist.setSingleLine(true);
+        mediaArtist.setEllipsize(TextUtils.TruncateAt.END);
+        mediaArtist.setAlpha(0.75f);
+        side.addView(mediaArtist);
+
+        FrameLayout bar = new FrameLayout(this);
+        bar.setBackground(roundRect(Color.argb(60, 255, 255, 255), 0, dp(2)));
+        bar.setOutlineProvider(rounded(dp(2)));
+        bar.setClipToOutline(true);
+        mediaFill = new View(this);
+        mediaFill.setBackgroundColor(Color.WHITE);
+        mediaFill.setPivotX(0);
+        mediaFill.setScaleX(0);
+        bar.addView(mediaFill);
+        mediaBar = bar;
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3));
+        plp.topMargin = dp(7);
+        side.addView(bar, plp);
+
+        LinearLayout keys = new LinearLayout(this);
+        keys.setGravity(Gravity.CENTER);
+        keys.setClipChildren(false);
+        mediaPlayIcon = new ImageView(this);
+        View next = roundButton(new ImageView(this), R.drawable.ios_sonraki, "Sonraki şarkı", v -> media.sonraki());
+        // Kartın ucunda sağ tuşu üst şeride atlamasın
+        next.setId(View.generateViewId());
+        next.setNextFocusRightId(next.getId());
+        View[] all = {
+                roundButton(new ImageView(this), R.drawable.ios_onceki, "Önceki şarkı", v -> media.onceki()),
+                roundButton(mediaPlayIcon, R.drawable.ios_duraklat, "Duraklat veya devam et", v -> media.calDuraklat()),
+                next};
+        for (View b : all) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(36), dp(36));
+            lp.setMargins(dp(8), 0, dp(8), 0);
+            keys.addView(b, lp);
+        }
+        LinearLayout.LayoutParams klp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        klp.topMargin = dp(5);
+        side.addView(keys, klp);
+        mediaCard.addView(side, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(330), ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.leftMargin = dp(20);
+        mediaCard.setLayoutParams(lp);
+        return mediaCard;
+    }
+
+    private void showMedia(Calan.Parca p) {
+        mediaNow = p;
+        if (p == null) {
+            if (mediaCard.getVisibility() == View.GONE) return;
+            // Odak görünmez olacak düğmede kalmasın
+            if (mediaCard.hasFocus()) focusFirstTile();
+            mediaCard.setVisibility(View.GONE);
+            mediaArtKey = null;
+            return;
+        }
+        boolean known = p.paket != null;
+        String app = known ? labelOf(p.paket) : "";
+        setIfNew(mediaTitle, !known ? "Müzik çalıyor" : p.ad != null ? p.ad : app);
+        setIfNew(mediaArtist, !known ? "Şarkı adı için kapağa gel, OK'a bas" : p.sanatci != null ? p.sanatci : app);
+        mediaCover.setContentDescription(known ? app + " uygulamasını aç" : "Şarkı adını ve kapağını göster");
+        mediaPlayIcon.setImageResource(p.caliyor ? R.drawable.ios_duraklat : R.drawable.ios_cal);
+        mediaBar.setVisibility(p.sureMs > 0 ? View.VISIBLE : View.INVISIBLE);
+        if (p.sureMs > 0) mediaFill.setScaleX(Math.max(0f, Math.min(1f, p.konumMs / (float) p.sureMs)));
+
+        // Kapak çoğu zaman şarkı adından biraz sonra gelir
+        String key = p.paket + "|" + p.ad + "|" + p.sanatci + "|" + (p.kapak != null);
+        if (!key.equals(mediaArtKey)) {
+            mediaArtKey = key;
+            showCover(p);
+        }
+        if (mediaCard.getVisibility() == View.VISIBLE) return;
+        mediaCard.setVisibility(View.VISIBLE);
+        mediaCard.setAlpha(0f);
+        mediaCard.setTranslationX(dp(24));
+        mediaCard.animate().alpha(1f).translationX(0).setDuration(260).start();
+    }
+
+    /** Kartın rengi kapaktan, kapak yoksa arka plandan alınır. */
+    private void showCover(Calan.Parca p) {
+        int color = panelColor;
+        int pad = dp(24);
+        mediaArt.clearColorFilter();
+        mediaArt.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        Bitmap art = p.kapak;
+        // Ekran kartı belleğindeki görselin pikselleri okunamaz, kopyası okunur
+        if (art != null && Build.VERSION.SDK_INT >= 26 && art.getConfig() == Bitmap.Config.HARDWARE) {
+            art = art.copy(Bitmap.Config.ARGB_8888, false);
+        }
+        if (art != null) {
+            mediaArt.setImageBitmap(art);
+            mediaArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            pad = 0;
+            color = tone(art);
+        } else {
+            Drawable icon = null;
+            try {
+                if (p.paket != null) icon = pm.getApplicationIcon(p.paket);
+            } catch (PackageManager.NameNotFoundException ignored) {
+            }
+            if (icon != null) {
+                mediaArt.setImageDrawable(icon);
+            } else {
+                mediaArt.setImageResource(R.drawable.ios_nota);
+                mediaArt.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
+            }
+        }
+        mediaArt.setPadding(pad, pad, pad, pad);
+        GradientDrawable back = roundRect((color & 0xFFFFFF) | 0xD9000000, 0, dp(20));
+        back.setStroke(1, Color.argb(50, 255, 255, 255));
+        mediaCard.setBackground(back);
+    }
+
+    /** Aynı yazıyı yeniden koymak kayan yazıyı başa sarar. */
+    private static void setIfNew(TextView t, String s) {
+        if (!s.contentEquals(t.getText())) t.setText(s);
+    }
+
+    private void openMedia() {
+        if (mediaNow == null) return;
+        final String pkg = mediaNow.paket;
+        if (pkg == null) showMediaAccess();
+        else if (locks.kilitli(pkg)) askPin(labelOf(pkg), () -> launch(pkg));
+        else launch(pkg);
+    }
+
+    private void showMediaAccess() {
+        LinearLayout list = openPanel("Şarkı adı ve kapak",
+                "Android bunun için bildirim erişimi ister. Açılan listede Karadeniz Launcher'ı aç. Bildirimlerin kullanılmaz.");
+        list.addView(panelRow(getDrawable(R.drawable.ios_ayar), true, "İzin ekranını aç", () -> {
+            try {
+                startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (ActivityNotFoundException | SecurityException e) {
+                toast("Bu TV'de izin ekranı yok. Alttaki komutu kullan");
+            }
+        }));
+        list.addView(panelRow(getDrawable(R.drawable.ios_solok), true, "Kapat", this::closePanel));
+        TextView adb = panelText("Ekran açılmazsa ADB komutu:\ncmd notification allow_listener "
+                + getPackageName() + "/.MedyaErisimi", 12, false);
+        adb.setAlpha(0.75f);
+        adb.setPadding(dp(12), dp(8), dp(12), dp(8));
+        list.addView(adb);
+        list.getChildAt(0).requestFocus();
     }
 
     /** TV'nin HDMI girişleri: ekranın ortasında yan yana kartlar. Kendini tanıtan cihaz kendi adıyla görünür. */
