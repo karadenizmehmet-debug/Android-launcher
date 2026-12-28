@@ -16,12 +16,17 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Outline;
+import android.graphics.Paint;
 import android.graphics.PorterDuff;
+import android.graphics.Rect;
 import android.graphics.Typeface;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.TransitionDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -41,6 +46,9 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
 import java.text.Collator;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -51,6 +59,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
 
@@ -59,6 +69,15 @@ public class MainActivity extends Activity {
     private static final String KEY_NIGHT = "night";
     private static final String KEY_INIT = "init";
     private static final String KEY_WALL = "duvar";
+    /** Yüklenen fotoğraf seçiliyse KEY_WALL bu ekle başlar. */
+    private static final String FILE_PREFIX = "f:";
+    private static final String KEY_SLIDE_MIN = "sira_dakika";
+    private static final String KEY_SLIDE_FROM = "sira_kaynak";
+    private static final String KEY_SLIDE_AT = "sira_son";
+    private static final String KEY_INBOX = "gelenleri_al";
+    private static final int ASK_PHOTOS = 7;
+    private static final int[] SLIDE_MIN = {0, 1, 5, 10, 15, 30, 60, 120, 180, 360, 720, 1440};
+    private static final String[] SLIDE_FROM = {"Hepsi", "Hazır olanlar", "Yüklenenler"};
     private static final String TAG_ADD = "__add__";
     private static final int FIRST_RUN_APP_COUNT = 10;
 
@@ -107,13 +126,27 @@ public class MainActivity extends Activity {
     private ImageView themeIcon;
     private LinearLayout hdmiBox;
     private String hdmiShown = "";
-    private int wallShown;
+    private String wallShown = "";
+    private LinearLayout weatherBox;
+    private ImageView weatherIcon;
+    private TextView weatherTemp;
+    private TextView weatherText;
+    private HavaDurumu weather;
+    private Kilit locks;
+    private TelefondanAl phone;
+    private Action panelBack;
+    private PinInput pinInput;
+    private boolean uploadsOpen;
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     private final Runnable clockTick = new Runnable() {
         @Override
         public void run() {
             updateClock();
+            weather.bak();
+            slideIfDue();
+            checkInbox();
             handler.postDelayed(this, 15000);
         }
     };
@@ -133,6 +166,8 @@ public class MainActivity extends Activity {
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         pm = getPackageManager();
         night = prefs.getBoolean(KEY_NIGHT, true);
+        locks = new Kilit(prefs);
+        weather = new HavaDurumu(this::showWeather);
 
         if (!prefs.getBoolean(KEY_INIT, false)) {
             seedFavorites();
@@ -152,6 +187,7 @@ public class MainActivity extends Activity {
             }
         });
         buildUi();
+        if (savedInstanceState == null) receivePhotos(getIntent());
     }
 
     @Override
@@ -162,18 +198,24 @@ public class MainActivity extends Activity {
         handler.post(clockTick);
         buildHdmi();
         buildRow(false);
+        checkInbox();
     }
 
     @Override
     protected void onPause() {
         super.onPause();
         handler.removeCallbacks(clockTick);
+        // Ekrandan çıkınca telefona açılan kapı da kapansın
+        if (phone != null) closePanel();
     }
 
     @Override
     protected void onDestroy() {
         super.onDestroy();
         updater.kapat();
+        weather.kapat();
+        stopPhone();
+        worker.shutdown();
         try {
             unregisterReceiver(packageReceiver);
         } catch (IllegalArgumentException ignored) {
@@ -183,7 +225,8 @@ public class MainActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (panel != null) {
-            closePanel();
+            if (panelBack != null) panelBack.run();
+            else closePanel();
             return;
         }
         // Ana ekranda geri tuşu yalnızca ilk kutucuğa döner.
@@ -193,8 +236,37 @@ public class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        receivePhotos(intent);
         if (panel != null) closePanel();
         focusFirstTile();
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        int k = e.getKeyCode();
+        if (pinInput != null) {
+            // PIN, kumandanın rakam tuşlarıyla da yazılır
+            int d = k >= KeyEvent.KEYCODE_0 && k <= KeyEvent.KEYCODE_9 ? k - KeyEvent.KEYCODE_0
+                    : k >= KeyEvent.KEYCODE_NUMPAD_0 && k <= KeyEvent.KEYCODE_NUMPAD_9 ? k - KeyEvent.KEYCODE_NUMPAD_0 : -1;
+            if (d >= 0) {
+                if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) pinInput.digit(d);
+                return true;
+            }
+        }
+        return super.dispatchKeyEvent(e);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] names, int[] results) {
+        super.onRequestPermissionsResult(code, names, results);
+        if (code != ASK_PHOTOS) return;
+        if (Fotograflar.izinVar(this)) {
+            prefs.edit().putBoolean(KEY_INBOX, true).apply();
+            checkInbox();
+        } else {
+            toast("İzin verilmedi. QR ile göndermek izinsiz de çalışır");
+        }
+        if (uploadsOpen) showUploads();
     }
 
     // ------------------------------------------------------------------ arayüz
@@ -305,7 +377,13 @@ public class MainActivity extends Activity {
         clockView = shadowText("", 92, true);
         clockView.setIncludeFontPadding(false);
         time.addView(dateView);
-        time.addView(clockView);
+        LinearLayout clockRow = new LinearLayout(this);
+        clockRow.setGravity(Gravity.CENTER_VERTICAL);
+        clockRow.addView(clockView);
+        clockRow.addView(weatherView());
+        // Genişliği kendisi belirlesin: yoksa hava durumu güncelleme düğmesinin genişliğinde kesilir
+        time.addView(clockRow, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // Güncelleme hazır olunca saatin altında çıkan düğme
         updateChip = new LinearLayout(this);
@@ -378,7 +456,7 @@ public class MainActivity extends Activity {
         root.addView(shelf, rlp);
 
         // Telif (çok küçük, sağ alt)
-        TextView footer = shadowText("© Mehmet Karadeniz, 2026-2027", 12, false);
+        TextView footer = shadowText("Hava: Open-Meteo.com   © Mehmet Karadeniz, 2026-2027", 12, false);
         FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM | Gravity.END);
@@ -398,40 +476,145 @@ public class MainActivity extends Activity {
         shelf.setBackground(glass(dp(34)));
     }
 
-    /** Seçili arka planı ekran çözünürlüğünde, arayüzü bekletmeden açar. */
+    /** Seçili arka planı ekran boyutunda, arayüzü bekletmeden açar. */
     private void applyWallpaper() {
-        int res = night ? R.drawable.wall_night : R.drawable.wall_day;
         String chosen = prefs.getString(KEY_WALL, "");
-        for (Object[] w : WALLS) if (w[0].equals(chosen)) res = (Integer) w[2];
-        if (res == wallShown) return;
-        wallShown = res;
+        int res = night ? R.drawable.wall_night : R.drawable.wall_day;
+        File photo = null;
+        if (chosen.startsWith(FILE_PREFIX)) {
+            File f = Fotograflar.dosya(this, chosen.substring(FILE_PREFIX.length()));
+            if (f.isFile()) photo = f;
+            else chosen = "";
+        } else {
+            for (Object[] w : WALLS) if (w[0].equals(chosen)) res = (Integer) w[2];
+        }
+        final String key = chosen + (chosen.isEmpty() ? night : "");
+        if (key.equals(wallShown)) return;
+        wallShown = key;
         final int id = res;
-        final int width = getResources().getDisplayMetrics().widthPixels;
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                BitmapFactory.Options o = new BitmapFactory.Options();
-                o.inScaled = false;
-                o.inJustDecodeBounds = true;
-                BitmapFactory.decodeResource(getResources(), id, o);
-                o.inJustDecodeBounds = false;
-                o.inSampleSize = 1;
-                while (o.outWidth / (o.inSampleSize * 2) >= width) o.inSampleSize *= 2;
-                Bitmap b = null;
-                try {
-                    b = BitmapFactory.decodeResource(getResources(), id, o);
-                } catch (OutOfMemoryError ignored) {
-                }
-                final Bitmap ready = b;
-                handler.post(new Runnable() {
-                    @Override
-                    public void run() {
-                        // Bu arada başka arka plan seçildiyse eskisini gösterme
-                        if (ready != null && wallShown == id) wallpaper.setImageBitmap(ready);
-                    }
-                });
+        final File file = photo;
+        final int w = getResources().getDisplayMetrics().widthPixels;
+        final int h = getResources().getDisplayMetrics().heightPixels;
+        worker.execute(() -> {
+            Bitmap ready = null;
+            try {
+                ready = decodeCover(id, file, w, h);
+            } catch (OutOfMemoryError ignored) {
             }
-        }).start();
+            final Bitmap b = ready;
+            handler.post(() -> {
+                // Bu arada başka arka plan seçildiyse eskisini gösterme
+                if (b != null && wallShown.equals(key)) fadeTo(b);
+            });
+        });
+    }
+
+    /** Görseli ekranı dolduracak biçimde kırpar: büyük fotoğraf bellekte asıl boyutuyla kalmaz. */
+    private Bitmap decodeCover(int id, File file, int w, int h) {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inScaled = false;
+        o.inJustDecodeBounds = true;
+        decode(id, file, o);
+        o.inJustDecodeBounds = false;
+        o.inSampleSize = 1;
+        while (o.outWidth / (o.inSampleSize * 2) >= w && o.outHeight / (o.inSampleSize * 2) >= h) o.inSampleSize *= 2;
+        Bitmap b = decode(id, file, o);
+        if (b == null || (b.getWidth() == w && b.getHeight() == h)) return b;
+        float scale = Math.max(w / (float) b.getWidth(), h / (float) b.getHeight());
+        int cw = Math.min(b.getWidth(), Math.round(w / scale));
+        int ch = Math.min(b.getHeight(), Math.round(h / scale));
+        int x = (b.getWidth() - cw) / 2;
+        int y = (b.getHeight() - ch) / 2;
+        Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        new Canvas(out).drawBitmap(b, new Rect(x, y, x + cw, y + ch), new Rect(0, 0, w, h),
+                new Paint(Paint.FILTER_BITMAP_FLAG));
+        b.recycle();
+        return out;
+    }
+
+    private Bitmap decode(int id, File file, BitmapFactory.Options o) {
+        return file != null ? BitmapFactory.decodeFile(file.getPath(), o)
+                : BitmapFactory.decodeResource(getResources(), id, o);
+    }
+
+    private void fadeTo(Bitmap b) {
+        Drawable old = wallpaper.getDrawable();
+        if (old instanceof TransitionDrawable) old = ((TransitionDrawable) old).getDrawable(1);
+        Drawable now = new BitmapDrawable(getResources(), b);
+        if (old == null) {
+            wallpaper.setImageDrawable(now);
+            return;
+        }
+        final TransitionDrawable t = new TransitionDrawable(new Drawable[]{old, now});
+        wallpaper.setImageDrawable(t);
+        t.startTransition(700);
+        // Geçiş bitince eski görseli bırak
+        final Drawable last = now;
+        handler.postDelayed(() -> {
+            if (wallpaper.getDrawable() == t) wallpaper.setImageDrawable(last);
+        }, 800);
+    }
+
+    // ------------------------------------------------------------------ sırayla değişen arka plan
+
+    private List<String> slideList() {
+        int from = prefs.getInt(KEY_SLIDE_FROM, 0);
+        List<String> l = new ArrayList<>();
+        if (from != 1) for (String f : Fotograflar.listele(this)) l.add(FILE_PREFIX + f);
+        if (from != 2) for (Object[] w : WALLS) l.add((String) w[0]);
+        return l;
+    }
+
+    private void slideIfDue() {
+        int min = prefs.getInt(KEY_SLIDE_MIN, 0);
+        if (min == 0) return;
+        long now = System.currentTimeMillis();
+        long last = prefs.getLong(KEY_SLIDE_AT, 0);
+        // TV saati geri alınmışsa da takılıp kalmasın
+        if (now >= last && now - last < min * 60000L) return;
+        List<String> l = slideList();
+        if (l.isEmpty()) return;
+        chooseWallpaper(l.get((l.indexOf(prefs.getString(KEY_WALL, "")) + 1) % l.size()));
+    }
+
+    /** Seçimi kaydeder; sıralı değişimde süre yeniden başlar. */
+    private void chooseWallpaper(String key) {
+        prefs.edit().putString(KEY_WALL, key).putLong(KEY_SLIDE_AT, System.currentTimeMillis()).apply();
+        applyWallpaper();
+    }
+
+    private static String minutes(int m) {
+        return m == 0 ? "Kapalı" : m < 60 ? m + " dakika" : (m / 60) + " saat";
+    }
+
+    // ------------------------------------------------------------------ hava durumu
+
+    private View weatherView() {
+        weatherBox = new LinearLayout(this);
+        weatherBox.setOrientation(LinearLayout.VERTICAL);
+        weatherBox.setPadding(dp(36), dp(8), 0, 0);
+        weatherBox.setVisibility(View.GONE);
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        weatherIcon = new ImageView(this);
+        top.addView(weatherIcon, new LinearLayout.LayoutParams(dp(38), dp(38)));
+        weatherTemp = shadowText("", 36, true);
+        weatherTemp.setPadding(dp(10), 0, 0, 0);
+        weatherTemp.setIncludeFontPadding(false);
+        top.addView(weatherTemp);
+        weatherBox.addView(top);
+        weatherText = shadowText("", 16, true);
+        weatherText.setPadding(0, dp(6), 0, 0);
+        weatherBox.addView(weatherText);
+        return weatherBox;
+    }
+
+    private void showWeather(HavaDurumu.Hava h) {
+        weatherBox.setVisibility(h == null ? View.GONE : View.VISIBLE);
+        if (h == null) return;
+        weatherIcon.setImageResource(h.simge);
+        weatherTemp.setText(h.derece + "°");
+        weatherText.setText("Akşehir, " + h.durum.toLowerCase(TR) + "  " + h.enYuksek + "° / " + h.enDusuk + "°");
     }
 
     /** HDMI düğmeleri: bağlı olmayan giriş soluk görünür. */
@@ -453,6 +636,14 @@ public class MainActivity extends Activity {
         hdmiBox.addView(line, lp);
     }
 
+    private void openHdmi(HdmiGirisleri.Giris g) {
+        try {
+            startActivity(HdmiGirisleri.ac(g.id));
+        } catch (ActivityNotFoundException | SecurityException e) {
+            toast(g.ad + " açılamadı");
+        }
+    }
+
     private View hdmiButton(final HdmiGirisleri.Giris g) {
         final TextView t = new TextView(this);
         t.setText(g.ad);
@@ -460,19 +651,15 @@ public class MainActivity extends Activity {
         t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         t.setSingleLine(true);
         t.setEllipsize(TextUtils.TruncateAt.END);
-        t.setMaxWidth(dp(130));
+        t.setMaxWidth(dp(120));
         t.setGravity(Gravity.CENTER);
-        t.setPadding(dp(14), 0, dp(14), 0);
+        t.setPadding(dp(11), 0, dp(11), 0);
         t.setFocusable(true);
         t.setClickable(true);
         t.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                try {
-                    startActivity(HdmiGirisleri.ac(g.id));
-                } catch (ActivityNotFoundException | SecurityException e) {
-                    toast(g.ad + " açılamadı");
-                }
+                openHdmi(g);
             }
         });
         View.OnFocusChangeListener f = new View.OnFocusChangeListener() {
@@ -651,10 +838,22 @@ public class MainActivity extends Activity {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
 
+        if (locks.kilitli(pkg)) {
+            ImageView lock = new ImageView(this);
+            lock.setImageResource(R.drawable.ios_kilit);
+            lock.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
+            lock.setBackground(roundRect(Color.argb(190, 15, 27, 46), 0, dp(14)));
+            lock.setPadding(dp(5), dp(5), dp(5), dp(5));
+            FrameLayout.LayoutParams klp = new FrameLayout.LayoutParams(dp(28), dp(28), Gravity.TOP | Gravity.END);
+            klp.setMargins(0, dp(8), dp(8), 0);
+            tile.addView(lock, klp);
+        }
+
         tile.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                launch(pkg);
+                if (locks.kilitli(pkg)) askPin(label, () -> launch(pkg));
+                else launch(pkg);
             }
         });
         tile.setOnLongClickListener(new View.OnLongClickListener() {
@@ -742,6 +941,7 @@ public class MainActivity extends Activity {
     private LinearLayout openPanel(String title, String hint) {
         if (panel != null) root.removeView(panel);
         else panelReturn = getCurrentFocus();
+        leavePanel();
         FrameLayout shade = new FrameLayout(this);
         shade.setBackgroundColor(Color.argb(120, 0, 0, 0));
         shade.setClickable(true);
@@ -782,7 +982,16 @@ public class MainActivity extends Activity {
         return list;
     }
 
+    /** Panel kapanırken ya da yerine başkası açılırken geride açık iş bırakmaz. */
+    private void leavePanel() {
+        panelBack = null;
+        pinInput = null;
+        uploadsOpen = false;
+        stopPhone();
+    }
+
     private void closePanel() {
+        leavePanel();
         // Önce odağı rafa taşı, sonra paneli kaldır: yoksa sistem odağı üst şeride verir
         shelf.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
         View back = panelReturn != null && panelReturn.getTag() != null
@@ -881,41 +1090,172 @@ public class MainActivity extends Activity {
         if (list.getChildCount() > 0) list.getChildAt(0).requestFocus();
     }
 
-    /** Arka plan listesi: OK ile seçilir, hemen arkada görünür. */
+    /** Arka plan ana paneli: hazır olanlar, yüklenenler, telefondan gönderme, sırayla değişim. */
     private void showWallpaperPicker() {
-        LinearLayout list = openPanel("Arka plan", "OK ile seç. Bitince Geri'ye bas.");
+        LinearLayout list = openPanel("Arka plan", "Seçmek için OK, kapatmak için Geri.");
+        list.addView(panelRow(getDrawable(R.drawable.ios_resim), true, "Hazır olanlar", this::showPresets));
+        list.addView(panelRow(getDrawable(R.drawable.ios_resim), true,
+                "Yüklenenler (" + Fotograflar.listele(this).size() + ")", this::showUploads));
+        list.addView(panelRow(getDrawable(R.drawable.ios_telefon), true, "Telefondan gönder",
+                () -> showPhone(this::showWallpaperPicker)));
+        list.addView(panelRow(getDrawable(R.drawable.ios_saat), true,
+                "Sırayla değiştir: " + minutes(prefs.getInt(KEY_SLIDE_MIN, 0)), this::showSlide));
+        list.getChildAt(0).requestFocus();
+    }
+
+    private void showPresets() {
+        LinearLayout list = openPanel("Hazır olanlar", "OK ile seç. Dönmek için Geri'ye bas.");
+        panelBack = this::showWallpaperPicker;
         String chosen = prefs.getString(KEY_WALL, "");
-        final List<ImageView> marks = new ArrayList<>();
+        List<ImageView> marks = new ArrayList<>();
         View first = wallRow(list, marks, "", "Gece / gündüz",
-                night ? R.drawable.wall_night : R.drawable.wall_day, chosen);
+                resThumb(night ? R.drawable.wall_night : R.drawable.wall_day, 4), chosen);
         for (Object[] w : WALLS) {
-            View r = wallRow(list, marks, (String) w[0], (String) w[1], (Integer) w[3], chosen);
+            View r = wallRow(list, marks, (String) w[0], (String) w[1], resThumb((Integer) w[3], 1), chosen);
             if (w[0].equals(chosen)) first = r;
         }
         first.requestFocus();
     }
 
-    private View wallRow(LinearLayout list, final List<ImageView> marks, final String id, String label,
-                         int thumb, String chosen) {
-        final ImageView mark = new ImageView(this);
-        mark.setTag("mark");
-        mark.setImageResource(R.drawable.ios_onay);
-        mark.setVisibility(id.equals(chosen) ? View.VISIBLE : View.INVISIBLE);
-        mark.setColorFilter(night ? Color.WHITE : INK, PorterDuff.Mode.SRC_IN);
-        marks.add(mark);
+    private Bitmap resThumb(int res, int sample) {
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inScaled = false;
-        o.inSampleSize = id.isEmpty() ? 4 : 1;
-        LinearLayout r = panelRow(null, false, label, new Action() {
-            @Override
-            public void run() {
-                prefs.edit().putString(KEY_WALL, id).apply();
-                for (ImageView m : marks) m.setVisibility(m == mark ? View.VISIBLE : View.INVISIBLE);
-                applyWallpaper();
+        o.inSampleSize = sample;
+        return BitmapFactory.decodeResource(getResources(), res, o);
+    }
+
+    private void showUploads() {
+        List<String> files = Fotograflar.listele(this);
+        LinearLayout list = openPanel("Yüklenenler", files.isEmpty()
+                ? "Henüz fotoğraf yok. Telefondan gönder ya da gelen dosyaları almayı aç."
+                : "OK ile seç, silmek için OK'a uzun bas.");
+        panelBack = this::showWallpaperPicker;
+        uploadsOpen = true;
+        list.addView(panelRow(getDrawable(R.drawable.ios_telefon), true, "Telefondan gönder",
+                () -> showPhone(this::showUploads)));
+        final boolean inbox = inboxOn();
+        list.addView(panelRow(getDrawable(R.drawable.ios_indir), true,
+                "Gelen dosyaları al: " + (inbox ? "Açık" : "Kapalı"), () -> {
+            if (inbox) {
+                prefs.edit().putBoolean(KEY_INBOX, false).apply();
+                showUploads();
+            } else if (Fotograflar.izinVar(this)) {
+                prefs.edit().putBoolean(KEY_INBOX, true).apply();
+                checkInbox();
+                showUploads();
+            } else {
+                requestPermissions(new String[]{Fotograflar.izin()}, ASK_PHOTOS);
             }
+        }));
+        String chosen = prefs.getString(KEY_WALL, "");
+        List<ImageView> marks = new ArrayList<>();
+        View first = list.getChildAt(0);
+        SimpleDateFormat day = new SimpleDateFormat("d MMMM HH:mm", TR);
+        for (final String f : files) {
+            String label = day.format(new Date(Fotograflar.dosya(this, f).lastModified()));
+            View r = wallRow(list, marks, FILE_PREFIX + f, label,
+                    BitmapFactory.decodeFile(Fotograflar.kucuk(this, f).getPath()), chosen);
+            r.setOnLongClickListener(v -> {
+                confirmDelete(f, label);
+                return true;
+            });
+            if (chosen.equals(FILE_PREFIX + f)) first = r;
+        }
+        first.requestFocus();
+    }
+
+    private void confirmDelete(String file, String label) {
+        LinearLayout list = openPanel("Fotoğraf silinsin mi?", label);
+        panelBack = this::showUploads;
+        list.addView(panelRow(getDrawable(R.drawable.ios_solok), true, "Vazgeç", this::showUploads));
+        list.addView(panelRow(getDrawable(R.drawable.ios_cop), true, "Sil", () -> {
+            Fotograflar.sil(this, file);
+            if (prefs.getString(KEY_WALL, "").equals(FILE_PREFIX + file)) chooseWallpaper("");
+            showUploads();
+        }));
+        list.getChildAt(0).requestFocus();
+    }
+
+    /** Telefonun okutacağı QR. Panel açık kaldıkça fotoğraf kabul eder. */
+    private void showPhone(final Action back) {
+        LinearLayout list = openPanel("Telefondan gönder", "Telefon ve TV aynı Wi-Fi ağında olsun. Kamerayla QR'ı okut, fotoğrafı seç.");
+        panelBack = back;
+        final int[] count = {0};
+        final TextView status = panelText("Fotoğraf bekleniyor", 18, true);
+        try {
+            phone = new TelefondanAl(this, () -> {
+                count[0]++;
+                status.setText(count[0] + " fotoğraf geldi");
+            });
+            ImageView qr = new ImageView(this);
+            qr.setImageBitmap(phone.qr(dp(230)));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(230), dp(230));
+            lp.gravity = Gravity.CENTER_HORIZONTAL;
+            list.addView(qr, lp);
+            TextView url = panelText(phone.adres(), 13, false);
+            url.setGravity(Gravity.CENTER);
+            url.setPadding(0, dp(8), 0, 0);
+            list.addView(url);
+        } catch (Exception e) {
+            stopPhone();
+            status.setText("TV ağa bağlı değil. Wi-Fi bağlantısını denetle");
+        }
+        status.setGravity(Gravity.CENTER);
+        status.setPadding(0, dp(8), 0, dp(6));
+        list.addView(status);
+        View done = panelRow(getDrawable(R.drawable.ios_onay), true, "Bitti", this::showUploads);
+        list.addView(done);
+        done.requestFocus();
+    }
+
+    private void stopPhone() {
+        if (phone != null) phone.kapat();
+        phone = null;
+    }
+
+    private void showSlide() {
+        LinearLayout list = openPanel("Sırayla değiştir", "Ne kadar sürede bir değişsin?");
+        panelBack = this::showWallpaperPicker;
+        final int from = prefs.getInt(KEY_SLIDE_FROM, 0);
+        list.addView(panelRow(getDrawable(R.drawable.ios_resim), true, "Kaynak: " + SLIDE_FROM[from], () -> {
+            prefs.edit().putInt(KEY_SLIDE_FROM, (from + 1) % SLIDE_FROM.length).apply();
+            showSlide();
+        }));
+        int now = prefs.getInt(KEY_SLIDE_MIN, 0);
+        final List<ImageView> marks = new ArrayList<>();
+        for (final int m : SLIDE_MIN) {
+            final ImageView mark = mark(m == now);
+            marks.add(mark);
+            LinearLayout r = panelRow(getDrawable(R.drawable.ios_saat), true, minutes(m), () -> {
+                prefs.edit().putInt(KEY_SLIDE_MIN, m).putLong(KEY_SLIDE_AT, System.currentTimeMillis()).apply();
+                for (ImageView i : marks) i.setVisibility(i == mark ? View.VISIBLE : View.INVISIBLE);
+                if (m > 0 && slideList().isEmpty()) toast("Yüklenen fotoğraf yok, önce telefondan gönder");
+            });
+            r.addView(mark, new LinearLayout.LayoutParams(dp(24), dp(24)));
+            list.addView(r);
+        }
+        list.getChildAt(0).requestFocus();
+    }
+
+    private ImageView mark(boolean on) {
+        ImageView m = new ImageView(this);
+        m.setTag("mark");
+        m.setImageResource(R.drawable.ios_onay);
+        m.setVisibility(on ? View.VISIBLE : View.INVISIBLE);
+        m.setColorFilter(night ? Color.WHITE : INK, PorterDuff.Mode.SRC_IN);
+        return m;
+    }
+
+    private View wallRow(LinearLayout list, final List<ImageView> marks, final String id, String label,
+                         Bitmap thumb, String chosen) {
+        final ImageView mark = mark(id.equals(chosen));
+        marks.add(mark);
+        LinearLayout r = panelRow(null, false, label, () -> {
+            for (ImageView m : marks) m.setVisibility(m == mark ? View.VISIBLE : View.INVISIBLE);
+            chooseWallpaper(id);
         });
         ImageView img = (ImageView) r.getChildAt(0);
-        img.setImageBitmap(BitmapFactory.decodeResource(getResources(), thumb, o));
+        img.setImageBitmap(thumb);
         img.setScaleType(ImageView.ScaleType.CENTER_CROP);
         img.getLayoutParams().width = dp(96);
         img.getLayoutParams().height = dp(54);
@@ -931,8 +1271,208 @@ public class MainActivity extends Activity {
         return r;
     }
 
+    // ------------------------------------------------------------------ TV'ye gelen fotoğraflar
+
+    private boolean inboxOn() {
+        return prefs.getBoolean(KEY_INBOX, false) && Fotograflar.izinVar(this);
+    }
+
+    /** Dosya gönderme uygulamalarının Download klasörüne bıraktığı fotoğrafları alır. */
+    private void checkInbox() {
+        if (!inboxOn()) return;
+        worker.execute(() -> {
+            final int n = Fotograflar.gelenleriAl(getApplicationContext(), prefs);
+            if (n > 0) handler.post(() -> photosAdded(n));
+        });
+    }
+
+    /** Başka uygulamadan "Paylaş" ile gelen fotoğraflar. */
+    private void receivePhotos(Intent i) {
+        if (i == null) return;
+        final List<Uri> uris = new ArrayList<>();
+        if (Intent.ACTION_SEND.equals(i.getAction())) {
+            Uri u = i.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (u != null) uris.add(u);
+        } else if (Intent.ACTION_SEND_MULTIPLE.equals(i.getAction())) {
+            List<Uri> l = i.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if (l != null) uris.addAll(l);
+        }
+        if (uris.isEmpty()) return;
+        worker.execute(() -> {
+            int n = 0;
+            for (Uri u : uris) {
+                // Yalnız başka uygulamanın sunduğu içerik; dosya yolu kabul edilmez
+                if (u == null || !"content".equals(u.getScheme())) continue;
+                try (InputStream g = getContentResolver().openInputStream(u)) {
+                    if (g == null) continue;
+                    Fotograflar.ekle(getApplicationContext(), g);
+                    n++;
+                } catch (IOException | RuntimeException ignored) {
+                }
+            }
+            final int added = n;
+            handler.post(() -> {
+                if (added > 0) photosAdded(added);
+                else toast("Fotoğraf alınamadı");
+            });
+        });
+    }
+
+    private void photosAdded(int n) {
+        toast(n + " fotoğraf Yüklenenler'e eklendi");
+        if (uploadsOpen) showUploads();
+    }
+
+    // ------------------------------------------------------------------ uygulama kilidi
+
+    private void askPin(String title, final Action action) {
+        final PinInput p = openPin(title, "PIN'i gir.");
+        p.done = pin -> {
+            if (locks.dogru(pin)) {
+                closePanel();
+                action.run();
+            } else {
+                int w = locks.beklemeSn();
+                p.reset(w > 0 ? "Çok fazla yanlış deneme. " + w + " saniye bekle" : "PIN yanlış, yeniden dene");
+            }
+        };
+    }
+
+    private void newPin(final Action after) {
+        final PinInput p = openPin("Yeni PIN", "Unutmayacağın 4 rakam gir.");
+        p.done = first -> {
+            final PinInput again = openPin("Yeni PIN", "Aynı PIN'i bir kez daha gir.");
+            again.done = second -> {
+                if (first.equals(second)) {
+                    locks.pinKoy(first);
+                    after.run();
+                } else {
+                    newPin(after);
+                    pinInput.reset("İki PIN aynı değildi, baştan gir");
+                }
+            };
+        };
+    }
+
+    /** Kilitli uygulamanın kilidini açmak ve PIN'i değiştirmek önce eski PIN'i ister. */
+    private void addLockRows(LinearLayout list, final String pkg) {
+        if (!locks.kilitli(pkg)) {
+            list.addView(panelRow(getDrawable(R.drawable.ios_kilit), true, "PIN ile kilitle", () -> {
+                Action lock = () -> setLock(pkg, true);
+                if (locks.pinVar()) lock.run();
+                else newPin(lock);
+            }));
+            return;
+        }
+        list.addView(panelRow(getDrawable(R.drawable.ios_kilit), true, "Kilidi kaldır",
+                () -> askPin("Kilidi kaldır", () -> setLock(pkg, false))));
+        list.addView(panelRow(getDrawable(R.drawable.ios_kilit), true, "PIN değiştir",
+                () -> askPin("Eski PIN", () -> newPin(() -> {
+                    closePanel();
+                    toast("PIN değişti");
+                }))));
+    }
+
+    private void setLock(String pkg, boolean lock) {
+        locks.kilitle(pkg, lock);
+        if (panel != null) closePanel();
+        wantedTag = pkg;
+        buildRow(false);
+        toast(labelOf(pkg) + (lock ? " kilitlendi" : " artık PIN istemiyor"));
+    }
+
+    private interface PinDone {
+        void run(String pin);
+    }
+
+    /** Dört noktalı PIN alanı ve kumandayla gezilen rakamlar. */
+    private final class PinInput {
+        private final StringBuilder typed = new StringBuilder();
+        private TextView dots;
+        private TextView message;
+        PinDone done;
+
+        void digit(int d) {
+            if (typed.length() >= 4) return;
+            typed.append(d);
+            show();
+            if (typed.length() == 4) {
+                // Son nokta görünsün, sonra denetle
+                handler.postDelayed(() -> {
+                    if (pinInput == this && typed.length() == 4) done.run(typed.toString());
+                }, 150);
+            }
+        }
+
+        void erase() {
+            if (typed.length() > 0) typed.setLength(typed.length() - 1);
+            show();
+        }
+
+        void reset(String msg) {
+            typed.setLength(0);
+            message.setText(msg);
+            show();
+        }
+
+        private void show() {
+            StringBuilder s = new StringBuilder();
+            for (int i = 0; i < 4; i++) s.append(i < typed.length() ? "●" : "○").append(i < 3 ? "  " : "");
+            dots.setText(s);
+        }
+    }
+
+    private PinInput openPin(String title, String hint) {
+        LinearLayout list = openPanel(title, hint);
+        final PinInput p = new PinInput();
+        p.dots = panelText("", 30, true);
+        p.dots.setGravity(Gravity.CENTER);
+        list.addView(p.dots);
+        p.message = panelText("", 15, false);
+        p.message.setGravity(Gravity.CENTER);
+        p.message.setPadding(0, dp(4), 0, dp(10));
+        list.addView(p.message);
+        View five = null;
+        String[] keys = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "Sil", "0"};
+        LinearLayout line = null;
+        for (int i = 0; i < keys.length; i++) {
+            if (i % 3 == 0) {
+                line = new LinearLayout(this);
+                line.setGravity(Gravity.CENTER_HORIZONTAL);
+                list.addView(line);
+            }
+            final String k = keys[i];
+            final TextView b = panelText(k, k.length() > 1 ? 18 : 24, true);
+            b.setGravity(Gravity.CENTER);
+            b.setFocusable(true);
+            b.setClickable(true);
+            b.setOnClickListener(v -> {
+                if (k.length() > 1) p.erase();
+                else p.digit(k.charAt(0) - '0');
+            });
+            View.OnFocusChangeListener f = (v, on) -> {
+                int base = night ? Color.WHITE : INK;
+                b.setBackground(roundRect(on ? base : (base & 0xFFFFFF) | 0x1E000000, 0, dp(20)));
+                b.setTextColor(on ? (night ? INK : Color.WHITE) : base);
+            };
+            b.setOnFocusChangeListener(f);
+            f.onFocusChange(b, false);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(92), dp(58));
+            lp.setMargins(dp(5), dp(5), dp(5), dp(5));
+            line.addView(b, lp);
+            if (k.equals("5")) five = b;
+        }
+        // Son satır üç sütunluk kalsın, 0 tam 8'in altına gelsin
+        View gap = new View(this);
+        line.addView(gap, new LinearLayout.LayoutParams(dp(102), dp(58)));
+        p.show();
+        pinInput = p;
+        five.requestFocus();
+        return p;
+    }
+
     private void showTileMenu(final String pkg) {
-        LinearLayout list = openPanel(labelOf(pkg), "Kutucuğun yerini değiştir veya kaldır.");
+        LinearLayout list = openPanel(labelOf(pkg), "Kutucuğun yerini değiştir, kilitle veya kaldır.");
         list.addView(panelRow(getDrawable(R.drawable.ios_solok), true, "Sola taşı", new Action() {
             @Override
             public void run() { moveTile(pkg, -1); }
@@ -941,6 +1481,7 @@ public class MainActivity extends Activity {
             @Override
             public void run() { moveTile(pkg, 1); }
         }));
+        addLockRows(list, pkg);
         list.addView(panelRow(getDrawable(R.drawable.ios_bilgi), true, "Uygulama bilgisi", new Action() {
             @Override
             public void run() {

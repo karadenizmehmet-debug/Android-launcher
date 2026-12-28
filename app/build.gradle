@@ -12,7 +12,7 @@ android {
         targetSdk 34
         // CI her derlemede artırır; uygulama yeni sürümü bu koddan anlar
         versionCode((System.getenv('SURUM_KODU') ?: '1000').toInteger())
-        versionName '2.3'
+        versionName '3.0'
     }
 
     signingConfigs {
@@ -36,4 +36,9 @@ android {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8
     }
+}
+
+dependencies {
+    // Telefondan gönderme panelindeki QR kod
+    implementation 'com.google.zxing:core:3.5.3'
 }

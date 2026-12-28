@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TV'ye fotoğraf gönder</title>
+<style>
+:root{color-scheme:light dark;--z:#f3f6fa;--y:#0f1b2e;--k:#fff;--c:#1c62b9}
+@media(prefers-color-scheme:dark){:root{--z:#0f1b2e;--y:#fff;--k:#1b2740;--c:#6fb0ff}}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:var(--z);color:var(--y);font:17px/1.45 system-ui,sans-serif;padding:32px 20px;display:flex;flex-direction:column;gap:18px;max-width:520px;margin:auto}
+h1{font-size:26px;line-height:1.2;margin:0}p{margin:0}
+label{display:block;text-align:center;background:var(--c);color:var(--z);font-weight:600;font-size:19px;padding:20px;border-radius:18px}
+input{position:absolute;opacity:0;width:1px;height:1px}input:focus-visible+label{outline:3px solid var(--y);outline-offset:3px}
+ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}li{background:var(--k);border-radius:14px;padding:10px 14px;display:flex;gap:12px;align-items:center}
+img{width:72px;height:44px;object-fit:cover;border-radius:8px;flex:none}footer{margin-top:auto;font-size:13px;opacity:.7}
+</style></head><body>
+<h1>TV'ye arka plan gönder</h1>
+<p>Fotoğrafları seç, hemen TV'ye gider. Yatay çekilmiş olanlar ekranı en iyi doldurur.</p>
+<div><input id="f" type="file" accept="image/*" multiple><label for="f">Fotoğraf seç</label></div>
+<ul id="l" aria-live="polite"></ul>
+<footer>Karadeniz Launcher. Mehmet Karadeniz, 2026-2027</footer>
+<script>
+const f=document.getElementById('f'),l=document.getElementById('l');
+const ac=d=>new Promise((t,r)=>{const i=new Image;i.onload=()=>t(i);i.onerror=()=>r(Error('Bu dosya açılamadı'));i.src=URL.createObjectURL(d)});
+async function gonder(d){
+  const li=document.createElement('li'),s=document.createElement('span');s.textContent='Hazırlanıyor';li.append(s);l.prepend(li);
+  try{
+    const i=await ac(d);li.prepend(i);
+    const o=Math.min(1,3840/Math.max(i.naturalWidth,i.naturalHeight)),c=document.createElement('canvas');
+    c.width=Math.round(i.naturalWidth*o);c.height=Math.round(i.naturalHeight*o);
+    c.getContext('2d').drawImage(i,0,0,c.width,c.height);
+    const b=await new Promise(t=>c.toBlob(t,'image/jpeg',.9));if(!b)throw Error('Bu fotoğraf dönüştürülemedi');
+    s.textContent='Gönderiliyor';
+    let y;try{y=await fetch(location.pathname+'/yukle',{method:'POST',body:b})}catch(e){throw Error('TV yanıt vermiyor. TV\'de QR ekranı açık mı?')}
+    if(!y.ok)throw Error(await y.text());
+    s.textContent='TV\'ye gitti';
+  }catch(e){s.textContent=e.message}
+}
+f.onchange=async()=>{const v=[...f.files];f.value='';for(const d of v)await gonder(d)};
+</script></body></html>
