@@ -31,11 +31,21 @@ def odak():
     print('odak',[(re.search(r'content-desc="([^"]*)"',q)[1],re.search(r' text="([^"]*)"',q)[1]) for q in n])
 S='com.karadeniz.sadeev'
 
-sh(f'cmd notification allow_listener {S}/.MedyaErisimi');sh(f'am startservice -n {S}/.SahteMuzik')
-ac();time.sleep(8);k(19);odak();g('kart')
-bas('Arka plan');bas('Telefondan gönder');time.sleep(2);g('qr')
-u=re.search(r'http://([\d.]+):(\d+)/(\w+)',dok());print(u and u[0]);print(sh('ip -4 addr | grep inet'))
-print(sh('dumpsys wifi | grep -i telefondan'))
-time.sleep(20);g('ipucu')
-print(sh(f"(printf 'GET /{u[3]} HTTP/1.1\\r\\nHost: tv\\r\\n\\r\\n'; sleep 2) | nc {u[1]} {u[2]} | head -c 300"));g('baglandi')
-k(4);time.sleep(1);print('kapaninca:',sh('dumpsys wifi | grep -i telefondan | head -5'));g('kapandi')
+
+P='/data/local/tmp/'
+subprocess.run(['adb','push','app/src/main/res/drawable-nodpi/duvar_gol.jpg',P+'a.jpg']);subprocess.run(['adb','push','app/src/main/res/drawable-nodpi/duvar_kumul.jpg',P+'b.jpg'])
+ac();time.sleep(6)
+bas('Arka plan');bas('Telefondan gönder');time.sleep(2)
+u=re.search(r'http://([\d.]+):(\d+)/(\w+)',dok())
+for f in 'ab':
+    n=sh(f'stat -c %s {P}{f}.jpg').strip()
+    print(sh(f"(printf 'POST /{u[3]}/yukle HTTP/1.1\\r\\nContent-Length: {n}\\r\\n\\r\\n'; cat {P}{f}.jpg; sleep 4) | nc {u[1]} {u[2]} | head -1"))
+k(23);time.sleep(1);odak();g('yuklenenler')
+bas('Hazır olanlar');k(20);odak();k(22,22);odak()
+sh('input keyevent --longpress 23');time.sleep(1);odak();g('secim')
+k(22,23,22,22,23);k(22,23,23);g('uc-secili')
+bas('Yüklenenler');k(20);odak();k(23);g('yuklenen-secili')
+k(4);time.sleep(1);odak();g('sure');bas('1 dakika');g('sure2');k(4);time.sleep(1);g('serit')
+bas('Yüklenenler');k(20);sh('input keyevent --longpress 23');time.sleep(1);g('foto-menu');k(4);k(4);time.sleep(1)
+for q in range(5):
+    g(f'sira{q}');time.sleep(62)
