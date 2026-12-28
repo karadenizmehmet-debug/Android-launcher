@@ -46,7 +46,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Sade Ev (son sürüm)
+          name: Karadeniz Launcher (son sürüm)
           files: |
             SadeEv.apk
             surum.json

@@ -1,5 +1,5 @@
 /*
- * Sade Ev — Android TV için sade ana ekran (launcher)
+ * Karadeniz Launcher — Android TV için sade ana ekran (launcher)
  * Mehmet Karadeniz, 2026-2027
  */
 package com.karadeniz.sadeev;
@@ -14,6 +14,8 @@ import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Outline;
 import android.graphics.PorterDuff;
@@ -56,6 +58,7 @@ public class MainActivity extends Activity {
     private static final String KEY_FAVS = "favs";
     private static final String KEY_NIGHT = "night";
     private static final String KEY_INIT = "init";
+    private static final String KEY_WALL = "duvar";
     private static final String TAG_ADD = "__add__";
     private static final int FIRST_RUN_APP_COUNT = 10;
 
@@ -66,6 +69,21 @@ public class MainActivity extends Activity {
 
     private static final int INK = Color.parseColor("#0F1B2E");
     private static final Locale TR = new Locale("tr", "TR");
+
+    /** Kayıtlı ad, görünen ad, 4K görsel, küçük önizleme. Kaynaklar README'de. */
+    private static final Object[][] WALLS = {
+            {"kutup_isigi", "Kutup ışığı", R.drawable.duvar_kutup_isigi, R.drawable.kucuk_kutup_isigi},
+            {"deniz_kayasi", "Deniz kayası", R.drawable.duvar_deniz_kayasi, R.drawable.kucuk_deniz_kayasi},
+            {"yildizli_dag", "Yıldızlı dağ", R.drawable.duvar_yildizli_dag, R.drawable.kucuk_yildizli_dag},
+            {"vadi", "Vadi", R.drawable.duvar_vadi, R.drawable.kucuk_vadi},
+            {"iskele", "Gün batımında iskele", R.drawable.duvar_iskele, R.drawable.kucuk_iskele},
+            {"dalga", "Dalga ve kumsal", R.drawable.duvar_dalga, R.drawable.kucuk_dalga},
+            {"gol", "Göl ve dağlar", R.drawable.duvar_gol, R.drawable.kucuk_gol},
+            {"karli_zirve", "Karlı zirve", R.drawable.duvar_karli_zirve, R.drawable.kucuk_karli_zirve},
+            {"kumul", "Kumul", R.drawable.duvar_kumul, R.drawable.kucuk_kumul},
+            {"egrelti", "Eğrelti otu", R.drawable.duvar_egrelti, R.drawable.kucuk_egrelti},
+            {"yildiz_cicegi", "Yıldız çiçeği", R.drawable.duvar_yildiz_cicegi, R.drawable.kucuk_yildiz_cicegi},
+    };
 
     private SharedPreferences prefs;
     private PackageManager pm;
@@ -86,6 +104,9 @@ public class MainActivity extends Activity {
     private Guncelleyici updater;
     private LinearLayout headerPill;
     private ImageView themeIcon;
+    private LinearLayout hdmiBox;
+    private String hdmiShown = "";
+    private int wallShown;
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     private final Runnable clockTick = new Runnable() {
@@ -138,6 +159,7 @@ public class MainActivity extends Activity {
         updater.bak();
         handler.removeCallbacks(clockTick);
         handler.post(clockTick);
+        buildHdmi();
         buildRow(false);
     }
 
@@ -190,7 +212,7 @@ public class MainActivity extends Activity {
         LinearLayout brand = new LinearLayout(this);
         brand.setOrientation(LinearLayout.HORIZONTAL);
         brand.setGravity(Gravity.BOTTOM);
-        TextView name = shadowText("Sade Ev", 20, true);
+        TextView name = shadowText("Karadeniz Launcher", 20, true);
         TextView ver = shadowText("  v" + versionName(), 14, false);
         brand.addView(name);
         brand.addView(ver);
@@ -208,6 +230,18 @@ public class MainActivity extends Activity {
         headerPill.setClipChildren(false);
         headerPill.setClipToPadding(false);
 
+        hdmiBox = new LinearLayout(this);
+        hdmiBox.setGravity(Gravity.CENTER_VERTICAL);
+        hdmiBox.setClipChildren(false);
+        headerPill.addView(hdmiBox);
+
+        headerPill.addView(roundButton(new ImageView(this), R.drawable.ios_resim, "Arka plan",
+                new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        showWallpaperPicker();
+                    }
+                }));
         themeIcon = new ImageView(this);
         headerPill.addView(roundButton(themeIcon, night ? R.drawable.ios_gunes : R.drawable.ios_ay,
                 "Gece / gündüz", new View.OnClickListener() {
@@ -333,10 +367,103 @@ public class MainActivity extends Activity {
     }
 
     private void applyTheme() {
-        wallpaper.setImageResource(night ? R.drawable.wall_night : R.drawable.wall_day);
+        applyWallpaper();
         themeIcon.setImageResource(night ? R.drawable.ios_gunes : R.drawable.ios_ay);
         headerPill.setBackground(glass(dp(30)));
         shelf.setBackground(glass(dp(34)));
+    }
+
+    /** Seçili arka planı ekran çözünürlüğünde, arayüzü bekletmeden açar. */
+    private void applyWallpaper() {
+        int res = night ? R.drawable.wall_night : R.drawable.wall_day;
+        String chosen = prefs.getString(KEY_WALL, "");
+        for (Object[] w : WALLS) if (w[0].equals(chosen)) res = (Integer) w[2];
+        if (res == wallShown) return;
+        wallShown = res;
+        final int id = res;
+        final int width = getResources().getDisplayMetrics().widthPixels;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                BitmapFactory.Options o = new BitmapFactory.Options();
+                o.inScaled = false;
+                o.inJustDecodeBounds = true;
+                BitmapFactory.decodeResource(getResources(), id, o);
+                o.inJustDecodeBounds = false;
+                o.inSampleSize = 1;
+                while (o.outWidth / (o.inSampleSize * 2) >= width) o.inSampleSize *= 2;
+                Bitmap b = null;
+                try {
+                    b = BitmapFactory.decodeResource(getResources(), id, o);
+                } catch (OutOfMemoryError ignored) {
+                }
+                final Bitmap ready = b;
+                handler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        // Bu arada başka arka plan seçildiyse eskisini gösterme
+                        if (ready != null && wallShown == id) wallpaper.setImageBitmap(ready);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    /** HDMI düğmeleri: bağlı olmayan giriş soluk görünür. */
+    private void buildHdmi() {
+        List<HdmiGirisleri.Giris> list = HdmiGirisleri.listele(this);
+        StringBuilder key = new StringBuilder();
+        for (HdmiGirisleri.Giris g : list) key.append(g.id).append(g.ad).append(g.bagli).append('|');
+        if (key.toString().equals(hdmiShown)) return;
+        hdmiShown = key.toString();
+        // Odak silinecek düğmede kalmasın
+        if (hdmiBox.hasFocus()) focusFirstTile();
+        hdmiBox.removeAllViews();
+        for (HdmiGirisleri.Giris g : list) hdmiBox.addView(hdmiButton(g));
+        if (list.isEmpty()) return;
+        View line = new View(this);
+        line.setBackgroundColor(Color.argb(80, 255, 255, 255));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Math.max(1, dp(1)), dp(22));
+        lp.setMargins(dp(4), 0, dp(8), 0);
+        hdmiBox.addView(line, lp);
+    }
+
+    private View hdmiButton(final HdmiGirisleri.Giris g) {
+        final TextView t = new TextView(this);
+        t.setText(g.ad);
+        t.setTextSize(15);
+        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        t.setSingleLine(true);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        t.setMaxWidth(dp(130));
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(14), 0, dp(14), 0);
+        t.setFocusable(true);
+        t.setClickable(true);
+        t.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                try {
+                    startActivity(HdmiGirisleri.ac(g.id));
+                } catch (ActivityNotFoundException | SecurityException e) {
+                    toast(g.ad + " açılamadı");
+                }
+            }
+        });
+        View.OnFocusChangeListener f = new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean on) {
+                t.setBackground(on ? roundRect(Color.WHITE, 0, dp(22)) : null);
+                t.setTextColor(on ? INK : g.bagli ? Color.WHITE : Color.argb(140, 255, 255, 255));
+                if (on) focusedName.setText(g.bagli ? g.ad : g.ad + " (bağlı cihaz yok)");
+            }
+        };
+        t.setOnFocusChangeListener(f);
+        f.onFocusChange(t, false);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44));
+        lp.rightMargin = dp(4);
+        t.setLayoutParams(lp);
+        return t;
     }
 
     /** Buzlu cam yüzey: gece koyu, gündüz açık ton; ince parlak kenar. */
@@ -725,6 +852,56 @@ public class MainActivity extends Activity {
         if (list.getChildCount() > 0) list.getChildAt(0).requestFocus();
     }
 
+    /** Arka plan listesi: OK ile seçilir, hemen arkada görünür. */
+    private void showWallpaperPicker() {
+        LinearLayout list = openPanel("Arka plan", "OK ile seç. Bitince Geri'ye bas.");
+        String chosen = prefs.getString(KEY_WALL, "");
+        final List<ImageView> marks = new ArrayList<>();
+        View first = wallRow(list, marks, "", "Gece / gündüz",
+                night ? R.drawable.wall_night : R.drawable.wall_day, chosen);
+        for (Object[] w : WALLS) {
+            View r = wallRow(list, marks, (String) w[0], (String) w[1], (Integer) w[3], chosen);
+            if (w[0].equals(chosen)) first = r;
+        }
+        first.requestFocus();
+    }
+
+    private View wallRow(LinearLayout list, final List<ImageView> marks, final String id, String label,
+                         int thumb, String chosen) {
+        final ImageView mark = new ImageView(this);
+        mark.setTag("mark");
+        mark.setImageResource(R.drawable.ios_onay);
+        mark.setVisibility(id.equals(chosen) ? View.VISIBLE : View.INVISIBLE);
+        mark.setColorFilter(night ? Color.WHITE : INK, PorterDuff.Mode.SRC_IN);
+        marks.add(mark);
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inScaled = false;
+        o.inSampleSize = id.isEmpty() ? 4 : 1;
+        LinearLayout r = panelRow(null, false, label, new Action() {
+            @Override
+            public void run() {
+                prefs.edit().putString(KEY_WALL, id).apply();
+                for (ImageView m : marks) m.setVisibility(m == mark ? View.VISIBLE : View.INVISIBLE);
+                applyWallpaper();
+            }
+        });
+        ImageView img = (ImageView) r.getChildAt(0);
+        img.setImageBitmap(BitmapFactory.decodeResource(getResources(), thumb, o));
+        img.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        img.getLayoutParams().width = dp(96);
+        img.getLayoutParams().height = dp(54);
+        img.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(8));
+            }
+        });
+        img.setClipToOutline(true);
+        r.addView(mark, new LinearLayout.LayoutParams(dp(24), dp(24)));
+        list.addView(r);
+        return r;
+    }
+
     private void showTileMenu(final String pkg) {
         LinearLayout list = openPanel(labelOf(pkg), "Kutucuğun yerini değiştir veya kaldır.");
         list.addView(panelRow(getDrawable(R.drawable.ios_solok), true, "Sola taşı", new Action() {
@@ -819,8 +996,8 @@ public class MainActivity extends Activity {
     private void shareApp() {
         Intent send = new Intent(Intent.ACTION_SEND);
         send.setType("text/plain");
-        send.putExtra(Intent.EXTRA_SUBJECT, "Sade Ev");
-        send.putExtra(Intent.EXTRA_TEXT, "Sade Ev v" + versionName()
+        send.putExtra(Intent.EXTRA_SUBJECT, "Karadeniz Launcher");
+        send.putExtra(Intent.EXTRA_TEXT, "Karadeniz Launcher v" + versionName()
                 + " — Android TV için sade ana ekran.\n"
                 + "https://github.com/karadenizmehmet-debug/Android-launcher\n"
                 + "Mehmet Karadeniz, 2026-2027");
