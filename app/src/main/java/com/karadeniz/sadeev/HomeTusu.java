@@ -33,8 +33,11 @@ public class HomeTusu extends AccessibilityService {
         if (event.getKeyCode() != KeyEvent.KEYCODE_HOME) return false;
         if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
             AudioManager ses = (AudioManager) getSystemService(AUDIO_SERVICE);
-            if (ses != null && ses.isMusicActive()) muzikliHome = SystemClock.elapsedRealtime();
-            sadeEviAc();
+            boolean caliyor = ses != null && ses.isMusicActive();
+            if (caliyor) muzikliHome = SystemClock.elapsedRealtime();
+            // Müzik uygulaması ekrandan kalkmasın diye ana ekran onun üstünde açılır
+            if (caliyor && MainActivity.muzikAcik(this)) ac(UsttekiEkran.class);
+            else sadeEviAc();
         }
         return true;
     }
@@ -62,8 +65,12 @@ public class HomeTusu extends AccessibilityService {
     }
 
     private void sadeEviAc() {
+        ac(MainActivity.class);
+    }
+
+    private void ac(Class<?> ekran) {
         try {
-            startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            startActivity(new Intent(this, ekran).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (ActivityNotFoundException ignored) {
         }
     }

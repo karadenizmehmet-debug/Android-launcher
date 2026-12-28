@@ -18,6 +18,7 @@ import android.os.SystemClock;
 import android.text.TextUtils;
 import android.view.KeyEvent;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -59,7 +60,8 @@ final class Calan {
     private MediaController secili;
     /** Kartta en son çalarken görülen uygulama: duraklatılınca kart kalsın, devam ettirilebilsin. */
     private String sonPaket;
-    private boolean izinsizGorunur;
+    /** Kullanıcı karttan duraklattıysa kart kalır; uygulama kendi sustuysa kalkar. */
+    private boolean karttanDurdu;
     private boolean izinVar;
     /** Ana ekrana dönülünce susarsa sürdürülecek uygulama; yoksa null */
     private String surdur;
@@ -87,13 +89,26 @@ final class Calan {
                 || SystemClock.elapsedRealtime() - HomeTusu.muzikliHome < SON_HOME_MS;
         surdur = caliyordu ? arkada : null;
         deneme = 0;
-        izinsizGorunur = false;
+        karttanDurdu = false;
         if (arkada != null) sonPaket = arkada;
         handler.postDelayed(tik, ILK_BEKLEME_MS);
     }
 
     void dur() {
         handler.removeCallbacks(tik);
+    }
+
+    /** Şu an çalan uygulamaların paketleri; izin yoksa boş liste. */
+    static List<String> calanlar(Context c) {
+        List<String> l = new ArrayList<>();
+        MediaSessionManager o = (MediaSessionManager) c.getSystemService(Context.MEDIA_SESSION_SERVICE);
+        try {
+            for (MediaController m : o.getActiveSessions(new ComponentName(c, MedyaErisimi.class))) {
+                if (caliyor(m)) l.add(m.getPackageName());
+            }
+        } catch (SecurityException ignored) {
+        }
+        return l;
     }
 
     private void bak() {
@@ -122,7 +137,6 @@ final class Calan {
             oturumsuzBak();
             return;
         }
-        izinsizGorunur = false;
         secili = bulunan;
         sonPaket = bulunan.getPackageName();
         dinleyici.degisti(oku(bulunan));
@@ -132,8 +146,6 @@ final class Calan {
     private void sustuysaSurdur(List<MediaController> acik) {
         if (surdur == null || deneme >= EN_COK_DENEME || ses.isMusicActive()) return;
         deneme++;
-        // Devam etmezse de kartta oynat düğmesi dursun
-        izinsizGorunur = true;
         if (acik != null) {
             for (MediaController m : acik) {
                 if (!m.getPackageName().equals(surdur)) continue;
@@ -148,8 +160,8 @@ final class Calan {
     private void oturumsuzBak() {
         secili = null;
         boolean caliyor = ses.isMusicActive();
-        if (caliyor) izinsizGorunur = true;
-        if (!izinsizGorunur) {
+        if (caliyor) karttanDurdu = false;
+        if (!caliyor && !karttanDurdu) {
             dinleyici.degisti(null);
             return;
         }
@@ -210,8 +222,10 @@ final class Calan {
     }
 
     void calDuraklat() {
-        if (secili == null) tus(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
-        else if (caliyor(secili)) secili.getTransportControls().pause();
+        if (secili == null) {
+            karttanDurdu = ses.isMusicActive();
+            tus(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+        } else if (caliyor(secili)) secili.getTransportControls().pause();
         else secili.getTransportControls().play();
         hemenBak();
     }

@@ -75,6 +75,16 @@
             </intent-filter>
         </activity>
 
+        <!-- Müzik çalarken Home'a basılınca: alttaki uygulama durmasın diye saydam pencere -->
+        <activity
+            android:name=".UsttekiEkran"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.karadeniz.sadeev.ustteki"
+            android:theme="@style/Ustteki"
+            android:excludeFromRecents="true"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|uiMode" />
+
         <!-- Home tuşunu Karadeniz Launcher'a yönlendirir; kullanıcı Erişilebilirlik'ten açar -->
         <service
             android:name=".HomeTusu"
