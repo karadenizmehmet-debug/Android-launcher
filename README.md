@@ -23,11 +23,7 @@ Mehmet Karadeniz, 2026-2027
 - **Çalan müzik:** YMusic gibi bir uygulama arka planda çalarken saatin sağında kart çıkar: kapak, şarkı, önceki / duraklat / sonraki.
   Şarkı adı ve kapak için kartın kapağında OK'a basıp bildirim erişimi verilir. İzin ekranı yoksa:
   `adb shell cmd notification allow_listener com.karadeniz.sadeev/.MedyaErisimi`
-<<<<<<< HEAD
-- **Arka planda çalsın:** kutucukta OK'a uzun bas. Açıkken Home'a basınca ana ekran müzik uygulamasının üstünde açılır, uygulama durmaz (YouTube Music'te baştan açık). Home tuşu hizmeti açık olmalı
-=======
 - **Home'da susarsa sürdür:** kutucukta OK'a uzun bas. Açıkken Home'a basınca ana ekran müzik uygulamasının üstünde açılır, uygulama durmaz (YouTube Music'te baştan açık). Home tuşu hizmeti açık olmalı
->>>>>>> main
 - **Hava durumu:** Akşehir, yarım saatte bir. Veri: [Open-Meteo](https://open-meteo.com/) (CC BY 4.0)
 - **Uygulama kilidi:** kutucukta OK'a uzun bas > PIN ile kilitle. Uygulama bu ekrandan yalnızca 4 haneli PIN'le açılır.
   PIN unutulursa uygulamanın verileri TV ayarlarından silinir (kutucuk seçimleri ve yüklenen fotoğraflar da gider)

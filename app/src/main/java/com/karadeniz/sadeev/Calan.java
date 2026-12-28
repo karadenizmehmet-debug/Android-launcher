@@ -227,15 +227,10 @@ final class Calan {
     }
 
     void calDuraklat() {
-<<<<<<< HEAD
-        if (secili == null) {
-            karttanDurdu = ses.isMusicActive();
-=======
         // Kullanıcı duraklattıysa kendiliğinden yeniden başlatılmasın
         surdur = null;
         if (secili == null) {
             karttanDurdu = true;
->>>>>>> main
             tus(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
         } else if (caliyor(secili)) secili.getTransportControls().pause();
         else secili.getTransportControls().play();

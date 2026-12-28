@@ -140,11 +140,7 @@ public class MainActivity extends Activity {
     private Kilit locks;
     private Calan media;
     /** Bu ekrandan en son açılan uygulama */
-<<<<<<< HEAD
     private static String lastLaunched = "com.karadeniz.sadeev";
-=======
-    private static String lastLaunched;
->>>>>>> main
     private LinearLayout mediaCard;
     private FrameLayout mediaCover;
     private ImageView mediaArt;
@@ -1998,11 +1994,7 @@ public class MainActivity extends Activity {
     /** Uygulama ana ekranda da çalsın mı? YouTube Music ve YMusic için baştan açıktır. */
     private static boolean inBackground(Context c, String pkg) {
         return pkg != null && c.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_BACKGROUND + pkg,
-<<<<<<< HEAD
                 pkg.contains("karadeniz") || pkg.contains("youtube.tvmusic") || pkg.contains("youtube.music"));
-=======
-                pkg.contains("ymusic") || pkg.contains("youtube.tvmusic") || pkg.contains("youtube.music"));
->>>>>>> main
     }
 
     /** Öndeki uygulama, ana ekranda da çalması istenen bir müzik uygulaması mı? */
