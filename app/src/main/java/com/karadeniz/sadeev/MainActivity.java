@@ -26,6 +26,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.TransitionDrawable;
 import android.net.Uri;
 import android.os.Bundle;
@@ -81,9 +82,10 @@ public class MainActivity extends Activity {
     private static final int FIRST_RUN_APP_COUNT = 10;
 
     // Kutucuk boyutu (16:9, TV banner oranı)
-    private static final int TILE_W = 176;
-    private static final int TILE_H = 99;
-    private static final int TILE_RADIUS = 18;
+    private static final int PANEL_W = 300;
+    private static final int TILE_W = 168;
+    private static final int TILE_H = 94;
+    private static final int TILE_RADIUS = 12;
 
     private static final int INK = Color.parseColor("#0F1B2E");
     private static final Locale TR = new Locale("tr", "TR");
@@ -123,9 +125,10 @@ public class MainActivity extends Activity {
     private Guncelleyici updater;
     private LinearLayout headerPill;
     private String wallShown = "";
+    /** Panellerin rengi: ekrandaki fotoğrafın koyultulmuş ortalaması. */
+    private int panelColor = Color.rgb(20, 27, 40);
     private LinearLayout weatherBox;
     private ImageView weatherIcon;
-    private TextView weatherTemp;
     private TextView weatherText;
     private HavaDurumu weather;
     private Kilit locks;
@@ -280,13 +283,19 @@ public class MainActivity extends Activity {
         root.addView(wallpaper, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
+        // Yazıların altındaki yumuşak karartma: her fotoğrafta okunur kalsınlar
+        root.addView(scrim(GradientDrawable.Orientation.TOP_BOTTOM, 110), new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(120), Gravity.TOP));
+        root.addView(scrim(GradientDrawable.Orientation.BOTTOM_TOP, 205), new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(400), Gravity.BOTTOM));
+
         // Sol üst: ad + sürüm (sade, küçük)
         LinearLayout brand = new LinearLayout(this);
         brand.setOrientation(LinearLayout.HORIZONTAL);
         brand.setGravity(Gravity.CENTER_VERTICAL);
-        TextView name = shadowText("Karadeniz Launcher", 20, true);
+        TextView name = shadowText("Karadeniz Launcher", 16, true);
         // Sürüm yazısı düğmedir: OK ile güncelleme hemen denetlenir
-        final TextView ver = shadowText("v" + versionName(), 14, false);
+        final TextView ver = shadowText("v" + versionName(), 13, false);
         ver.setPadding(dp(9), dp(4), dp(9), dp(4));
         ver.setContentDescription("Güncellemeyi denetle");
         ver.setFocusable(true);
@@ -315,16 +324,17 @@ public class MainActivity extends Activity {
         FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP | Gravity.START);
-        blp.setMargins(dp(48), dp(34), 0, 0);
+        blp.setMargins(dp(48), dp(28), 0, 0);
         root.addView(brand, blp);
 
-        // Sağ üst: yarı saydam hap — kaynak, arka plan, ayarlar
+        // Sağ üst: kaynak, arka plan, ayarlar
         headerPill = new LinearLayout(this);
         headerPill.setOrientation(LinearLayout.HORIZONTAL);
         headerPill.setGravity(Gravity.CENTER_VERTICAL);
-        headerPill.setPadding(dp(6), dp(6), dp(2), dp(6));
-        headerPill.setClipChildren(false);
+                headerPill.setClipChildren(false);
         headerPill.setClipToPadding(false);
+        // Büyüyen odak yuvarlağı kırpılmasın
+        headerPill.setPadding(dp(4), dp(4), dp(4), dp(4));
 
         headerPill.addView(roundButton(new ImageView(this), R.drawable.ios_kaynak, "Kaynak", v -> showSources()));
         headerPill.addView(roundButton(new ImageView(this), R.drawable.ios_resim, "Arka plan",
@@ -345,35 +355,35 @@ public class MainActivity extends Activity {
         FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP | Gravity.END);
-        hlp.setMargins(0, dp(24), dp(48), 0);
+        hlp.setMargins(0, dp(18), dp(34), 0);
         root.addView(headerPill, hlp);
 
-        // Orta sol: kilit ekranı gibi büyük saat ve tarih
+        // Uygulamaların hemen üstünde: büyük ince saat, yanında tarih ve hava
         LinearLayout time = new LinearLayout(this);
-        time.setOrientation(LinearLayout.VERTICAL);
-        dateView = shadowText("", 22, true);
-        clockView = shadowText("", 92, true);
+        time.setGravity(Gravity.CENTER_VERTICAL);
+        time.setPadding(dp(48), 0, dp(48), 0);
+        clockView = shadowText("", 76, false);
         clockView.setIncludeFontPadding(false);
-        time.addView(dateView);
-        LinearLayout clockRow = new LinearLayout(this);
-        clockRow.setGravity(Gravity.CENTER_VERTICAL);
-        clockRow.addView(clockView);
-        clockRow.addView(weatherView());
-        // Genişliği kendisi belirlesin: yoksa hava durumu güncelleme düğmesinin genişliğinde kesilir
-        time.addView(clockRow, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        time.addView(clockView);
+        LinearLayout beside = new LinearLayout(this);
+        beside.setOrientation(LinearLayout.VERTICAL);
+        beside.setPadding(dp(24), dp(6), 0, 0);
+        dateView = shadowText("", 18, true);
+        beside.addView(dateView, wrap());
+        beside.addView(weatherView(), wrap());
+        time.addView(beside);
 
-        // Güncelleme hazır olunca saatin altında çıkan düğme
+        // Güncelleme hazır olunca sürüm yazısının yanında çıkan düğme
         updateChip = new LinearLayout(this);
         updateChip.setGravity(Gravity.CENTER_VERTICAL);
-        updateChip.setPadding(dp(18), dp(10), dp(20), dp(10));
+        updateChip.setPadding(dp(12), dp(6), dp(14), dp(6));
         updateChip.setVisibility(View.GONE);
         final ImageView updateIcon = new ImageView(this);
         updateIcon.setImageResource(R.drawable.ios_indir);
-        updateChip.addView(updateIcon, new LinearLayout.LayoutParams(dp(20), dp(20)));
+        updateChip.addView(updateIcon, new LinearLayout.LayoutParams(dp(16), dp(16)));
         updateText = new TextView(this);
-        updateText.setTextSize(16);
-        updateText.setPadding(dp(10), 0, 0, 0);
+        updateText.setTextSize(13);
+        updateText.setPadding(dp(8), 0, 0, 0);
         updateChip.addView(updateText);
         updateChip.setFocusable(true);
         updateChip.setClickable(true);
@@ -386,33 +396,25 @@ public class MainActivity extends Activity {
         View.OnFocusChangeListener chipFocus = new View.OnFocusChangeListener() {
             @Override
             public void onFocusChange(View v, boolean f) {
-                updateChip.setBackground(roundRect(f ? Color.WHITE : Color.argb(90, 0, 0, 0), 0, dp(22)));
+                updateChip.setBackground(roundRect(f ? Color.WHITE : Color.argb(45, 255, 255, 255), 0, dp(16)));
                 updateText.setTextColor(f ? INK : Color.WHITE);
                 updateIcon.setColorFilter(f ? INK : Color.WHITE, PorterDuff.Mode.SRC_IN);
             }
         };
         updateChip.setOnFocusChangeListener(chipFocus);
         chipFocus.onFocusChange(updateChip, false);
-        LinearLayout.LayoutParams ulp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        ulp.topMargin = dp(12);
-        time.addView(updateChip, ulp);
+        LinearLayout.LayoutParams ulp = wrap();
+        ulp.leftMargin = dp(8);
+        brand.addView(updateChip, ulp);
 
-        FrameLayout.LayoutParams tlp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP | Gravity.START);
-        tlp.setMargins(dp(48), dp(96), 0, 0);
-        root.addView(time, tlp);
-
-        // Alt: buzlu cam raf. Üstünde odaklı uygulamanın adı, içinde tek sıra kutucuk.
+        // Alt: saat, odaklı uygulamanın adı ve tek sıra kutucuk. Çerçeve yok, sıra ekranın kenarına kadar akar.
         shelf = new LinearLayout(this);
         shelf.setOrientation(LinearLayout.VERTICAL);
-        shelf.setPadding(0, dp(14), 0, dp(6));
-        // Kayan kutucuklar rafın yuvarlak köşesinden taşmasın
-        shelf.setClipToOutline(true);
+        shelf.setClipChildren(false);
+        shelf.addView(time);
 
-        focusedName = shadowText("", 18, true);
-        focusedName.setPadding(dp(28), 0, 0, 0);
+        focusedName = shadowText("", 15, true);
+        focusedName.setPadding(dp(48), dp(22), 0, 0);
         shelf.addView(focusedName);
 
         rowScroll = new HorizontalScrollView(this);
@@ -423,27 +425,26 @@ public class MainActivity extends Activity {
         row.setClipChildren(false);
         row.setClipToPadding(false);
         // Büyüyen odak kutucuğu kırpılmasın diye boşluk.
-        row.setPadding(dp(24), dp(16), dp(12), dp(18));
+        row.setPadding(dp(48), dp(14), dp(34), dp(18));
         rowScroll.addView(row);
         shelf.addView(rowScroll);
 
         FrameLayout.LayoutParams rlp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM);
-        rlp.setMargins(dp(40), 0, dp(40), dp(40));
+        rlp.setMargins(0, 0, 0, dp(30));
         root.addView(shelf, rlp);
 
         // Telif (çok küçük, sağ alt)
-        TextView footer = shadowText("Hava: Open-Meteo.com   © Mehmet Karadeniz, 2026-2027", 12, false);
+        TextView footer = shadowText("Hava: Open-Meteo.com   © Mehmet Karadeniz, 2026-2027", 11, false);
+        footer.setAlpha(0.7f);
         FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM | Gravity.END);
-        flp.setMargins(0, 0, dp(52), dp(14));
+        flp.setMargins(0, 0, dp(48), dp(14));
         root.addView(footer, flp);
 
         setContentView(root);
-        headerPill.setBackground(glass(dp(30)));
-        shelf.setBackground(glass(dp(34)));
         applyWallpaper();
         buildRow(true);
         updateClock();
@@ -475,11 +476,33 @@ public class MainActivity extends Activity {
             } catch (OutOfMemoryError ignored) {
             }
             final Bitmap b = ready;
+            final int tone = b == null ? panelColor : tone(b);
             handler.post(() -> {
                 // Bu arada başka arka plan seçildiyse eskisini gösterme
-                if (b != null && wallShown.equals(key)) fadeTo(b);
+                if (b == null || !wallShown.equals(key)) return;
+                panelColor = tone;
+                fadeTo(b);
             });
         });
+    }
+
+    /** Fotoğrafın ortalama rengini, üstünde beyaz yazı okunacak koyulukta verir. */
+    private static int tone(Bitmap b) {
+        Bitmap s = Bitmap.createScaledBitmap(b, 32, 18, true);
+        long red = 0, green = 0, blue = 0;
+        for (int y = 0; y < 18; y++) {
+            for (int x = 0; x < 32; x++) {
+                int c = s.getPixel(x, y);
+                red += Color.red(c);
+                green += Color.green(c);
+                blue += Color.blue(c);
+            }
+        }
+        float[] hsv = new float[3];
+        Color.RGBToHSV((int) (red / 576), (int) (green / 576), (int) (blue / 576), hsv);
+        hsv[1] = Math.min(hsv[1], 0.45f);
+        hsv[2] = 0.17f;
+        return Color.HSVToColor(hsv);
     }
 
     /** Görseli ekranı dolduracak biçimde kırpar: büyük fotoğraf bellekte asıl boyutuyla kalmaz. */
@@ -564,20 +587,13 @@ public class MainActivity extends Activity {
 
     private View weatherView() {
         weatherBox = new LinearLayout(this);
-        weatherBox.setOrientation(LinearLayout.VERTICAL);
-        weatherBox.setPadding(dp(36), dp(8), 0, 0);
+        weatherBox.setGravity(Gravity.CENTER_VERTICAL);
+        weatherBox.setPadding(0, dp(4), 0, 0);
         weatherBox.setVisibility(View.GONE);
-        LinearLayout top = new LinearLayout(this);
-        top.setGravity(Gravity.CENTER_VERTICAL);
         weatherIcon = new ImageView(this);
-        top.addView(weatherIcon, new LinearLayout.LayoutParams(dp(38), dp(38)));
-        weatherTemp = shadowText("", 36, true);
-        weatherTemp.setPadding(dp(10), 0, 0, 0);
-        weatherTemp.setIncludeFontPadding(false);
-        top.addView(weatherTemp);
-        weatherBox.addView(top);
-        weatherText = shadowText("", 16, true);
-        weatherText.setPadding(0, dp(6), 0, 0);
+        weatherBox.addView(weatherIcon, new LinearLayout.LayoutParams(dp(20), dp(20)));
+        weatherText = shadowText("", 15, true);
+        weatherText.setPadding(dp(8), 0, 0, 0);
         weatherBox.addView(weatherText);
         return weatherBox;
     }
@@ -586,8 +602,8 @@ public class MainActivity extends Activity {
         weatherBox.setVisibility(h == null ? View.GONE : View.VISIBLE);
         if (h == null) return;
         weatherIcon.setImageResource(h.simge);
-        weatherTemp.setText(h.derece + "°");
-        weatherText.setText("Akşehir, " + h.durum.toLowerCase(TR) + "  " + h.enYuksek + "° / " + h.enDusuk + "°");
+        weatherText.setText("Akşehir " + h.derece + "°, " + h.durum.toLowerCase(TR)
+                + "   " + h.enYuksek + "° / " + h.enDusuk + "°");
     }
 
     /** TV'nin HDMI girişleri. Kendini tanıtan cihaz kendi adıyla görünür. */
@@ -623,13 +639,15 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Buzlu cam yüzey: ince parlak kenar; açık renkli fotoğrafta da beyaz yazı okunsun diye koyu. */
-    private GradientDrawable glass(int radius) {
-        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{Color.argb(80, 40, 60, 95), Color.argb(110, 15, 27, 46)});
-        g.setCornerRadius(radius);
-        g.setStroke(Math.max(1, dp(1)), Color.argb(70, 255, 255, 255));
-        return g;
+    private View scrim(GradientDrawable.Orientation from, int alpha) {
+        View v = new View(this);
+        v.setBackground(new GradientDrawable(from,
+                new int[]{Color.argb(alpha, 0, 0, 0), Color.argb(alpha / 2, 0, 0, 0), Color.TRANSPARENT}));
+        return v;
+    }
+
+    private static LinearLayout.LayoutParams wrap() {
+        return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     }
 
     private void showUpdate(Guncelleyici.Asama a, String text) {
@@ -647,7 +665,7 @@ public class MainActivity extends Activity {
         b.setContentDescription(label);
         icon.setImageResource(iconRes);
         icon.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
-        FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER);
+        FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER);
         b.addView(icon, ilp);
         b.setFocusable(true);
         b.setClickable(true);
@@ -664,8 +682,8 @@ public class MainActivity extends Activity {
                         .setDuration(120).start();
             }
         });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(44), dp(44));
-        lp.rightMargin = dp(4);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(40), dp(40));
+        lp.rightMargin = dp(10);
         b.setLayoutParams(lp);
         return b;
     }
@@ -824,11 +842,11 @@ public class MainActivity extends Activity {
         FrameLayout tile = baseTile(TAG_ADD, "Uygulama ekle");
         // Sıranın sonunda sağ tuşu üst şeride atlamasın
         tile.setNextFocusRightId(tile.getId());
-        tile.setBackgroundColor(Color.argb(70, 255, 255, 255));
+        tile.setBackgroundColor(Color.argb(40, 255, 255, 255));
         ImageView plus = new ImageView(this);
         plus.setImageResource(R.drawable.ios_arti);
         plus.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
-        tile.addView(plus, new FrameLayout.LayoutParams(dp(40), dp(40), Gravity.CENTER));
+        tile.addView(plus, new FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER));
         // + kutucuğu diğerlerinden dar olsun.
         tile.getLayoutParams().width = dp(TILE_H);
         tile.setOnClickListener(new View.OnClickListener() {
@@ -850,12 +868,7 @@ public class MainActivity extends Activity {
         tile.setBackgroundColor(Color.parseColor("#2A2F36"));
 
         // Yuvarlak köşe kırpma
-        tile.setOutlineProvider(new ViewOutlineProvider() {
-            @Override
-            public void getOutline(View view, Outline outline) {
-                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(TILE_RADIUS));
-            }
-        });
+        tile.setOutlineProvider(rounded(dp(TILE_RADIUS)));
         tile.setClipToOutline(true);
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(TILE_W), dp(TILE_H));
@@ -868,8 +881,10 @@ public class MainActivity extends Activity {
                 float s = hasFocus ? 1.1f : 1f;
                 v.animate().scaleX(s).scaleY(s).setDuration(140).start();
                 v.setElevation(hasFocus ? dp(10) : 0);
-                tile.setForeground(hasFocus ? roundRect(Color.TRANSPARENT, Color.WHITE, dp(TILE_RADIUS)) : null);
-                if (hasFocus) focusedName.setText(label);
+                tile.setForeground(hasFocus ? focusRing(TILE_RADIUS) : null);
+                if (!hasFocus) return;
+                focusedName.setText(label);
+                revealWhole(v);
             }
         });
         return tile;
@@ -886,19 +901,24 @@ public class MainActivity extends Activity {
         if (panel != null) root.removeView(panel);
         else panelReturn = getCurrentFocus();
         leavePanel();
+        shelf.setAlpha(1f);
         FrameLayout shade = new FrameLayout(this);
-        shade.setBackgroundColor(Color.argb(120, 0, 0, 0));
+        shade.setBackgroundColor(Color.argb(70, 0, 0, 0));
         shade.setClickable(true);
 
         LinearLayout sheet = new LinearLayout(this);
         sheet.setOrientation(LinearLayout.VERTICAL);
-        sheet.setPadding(dp(22), dp(24), dp(22), dp(14));
-        sheet.setBackground(roundRect(Color.parseColor("#F21B2740"), 0, dp(32)));
-        TextView t = panelText(title, 24, true);
-        t.setPadding(dp(10), 0, dp(10), 0);
+        sheet.setPadding(dp(8), dp(14), dp(8), dp(8));
+        GradientDrawable back = roundRect((panelColor & 0xFFFFFF) | 0xF2000000, 0, dp(18));
+        back.setStroke(1, Color.argb(50, 255, 255, 255));
+        sheet.setBackground(back);
+        sheet.setElevation(dp(16));
+        TextView t = panelText(title, 16, true);
+        t.setPadding(dp(12), 0, dp(12), 0);
         sheet.addView(t);
-        TextView h = panelText(hint, 15, false);
-        h.setPadding(dp(10), dp(4), dp(10), dp(14));
+        TextView h = panelText(hint, 13, false);
+        h.setAlpha(0.75f);
+        h.setPadding(dp(12), dp(2), dp(12), dp(10));
         sheet.addView(h);
 
         ScrollView scroll = new ScrollView(this);
@@ -909,21 +929,30 @@ public class MainActivity extends Activity {
         scroll.addView(list);
         sheet.addView(scroll);
 
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(400),
-                ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END);
-        lp.setMargins(0, dp(24), dp(24), dp(24));
+        // Düğmelerin altında açılır, yalnızca içeriği kadar yer kaplar
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(PANEL_W),
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
+        lp.setMargins(0, dp(70), dp(48), dp(28));
         shade.addView(sheet, lp);
-        root.addView(shade, new FrameLayout.LayoutParams(
+        sheet.setPivotX(dp(PANEL_W));
+        sheet.setPivotY(0);
+        sheet.setAlpha(0f);
+        sheet.setScaleX(0.96f);
+        sheet.setScaleY(0.96f);
+        sheet.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(140).start();
+        mount(shade);
+        return list;
+    }
+
+    /** Paneli ekrana koyar; odak dışarı kaçmasın diye arkadaki düğmeleri kapatır. */
+    private void mount(View v) {
+        root.addView(v, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        // Odak panelin dışına kaçmasın
         headerPill.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         shelf.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         updateChip.setFocusable(false);
         versionButton.setFocusable(false);
-        sheet.setTranslationX(dp(430));
-        sheet.animate().translationX(0).setDuration(200).start();
-        panel = shade;
-        return list;
+        panel = v;
     }
 
     /** Panel kapanırken ya da yerine başkası açılırken geride açık iş bırakmaz. */
@@ -936,17 +965,18 @@ public class MainActivity extends Activity {
 
     private void closePanel() {
         leavePanel();
-        // Önce odağı rafa taşı, sonra paneli kaldır: yoksa sistem odağı üst şeride verir
+        // Önce odağı taşı, sonra paneli kaldır: yoksa sistem odağı rastgele bir yere verir
+        shelf.setAlpha(1f);
         shelf.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
-        View back = panelReturn != null && panelReturn.getTag() != null
-                ? row.findViewWithTag(panelReturn.getTag()) : null;
-        if (back != null) back.requestFocus();
-        else focusFirstTile();
+        headerPill.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+        View back = panelReturn == null ? null
+                : panelReturn.getTag() != null ? row.findViewWithTag(panelReturn.getTag())
+                : panelReturn.getParent() == headerPill ? panelReturn : null;
+        if (back == null || !back.requestFocus()) focusFirstTile();
         root.removeView(panel);
         panel = null;
         panelReturn = null;
         versionButton.setFocusable(true);
-        headerPill.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
         updateChip.setFocusable(true);
     }
 
@@ -962,16 +992,16 @@ public class MainActivity extends Activity {
     private LinearLayout panelRow(Drawable icon, boolean tint, String label, final Action action) {
         final LinearLayout r = new LinearLayout(this);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setMinimumHeight(dp(56));
-        r.setPadding(dp(14), dp(6), dp(14), dp(6));
+        r.setMinimumHeight(dp(42));
+        r.setPadding(dp(12), dp(4), dp(12), dp(4));
         r.setFocusable(true);
         r.setClickable(true);
         final ImageView i = new ImageView(this);
         i.setImageDrawable(icon);
-        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(tint ? 24 : 34), dp(tint ? 24 : 34));
-        ilp.rightMargin = dp(16);
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(tint ? 20 : 26), dp(tint ? 20 : 26));
+        ilp.rightMargin = dp(12);
         r.addView(i, ilp);
-        final TextView t = panelText(label, 18, false);
+        final TextView t = panelText(label, 15, false);
         t.setSingleLine(true);
         t.setEllipsize(TextUtils.TruncateAt.END);
         r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -981,7 +1011,7 @@ public class MainActivity extends Activity {
             public void onFocusChange(View v, boolean on) {
                 int back = Color.WHITE;
                 int text = on ? INK : Color.WHITE;
-                r.setBackground(on ? roundRect(back, 0, dp(18)) : null);
+                r.setBackground(on ? roundRect(back, 0, dp(12)) : null);
                 t.setTextColor(text);
                 if (tinted) i.setColorFilter(text, PorterDuff.Mode.SRC_IN);
                 View mark = r.findViewWithTag("mark");
@@ -1026,38 +1056,191 @@ public class MainActivity extends Activity {
                     refreshTiles();
                 }
             });
-            r.addView(mark, new LinearLayout.LayoutParams(dp(24), dp(24)));
+            r.addView(mark, new LinearLayout.LayoutParams(dp(18), dp(18)));
             mark.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
             list.addView(r);
         }
         if (list.getChildCount() > 0) list.getChildAt(0).requestFocus();
     }
 
-    /** Arka plan ana paneli: hazır olanlar, yüklenenler, telefondan gönderme, sırayla değişim. */
+    /** Seçili arka planın bulunduğu listeyle açılır. */
     private void showWallpaperPicker() {
-        LinearLayout list = openPanel("Arka plan", "Seçmek için OK, kapatmak için Geri.");
-        list.addView(panelRow(getDrawable(R.drawable.ios_resim), true, "Hazır olanlar", this::showPresets));
-        list.addView(panelRow(getDrawable(R.drawable.ios_resim), true,
-                "Yüklenenler (" + Fotograflar.listele(this).size() + ")", this::showUploads));
-        list.addView(panelRow(getDrawable(R.drawable.ios_telefon), true, "Telefondan gönder",
-                () -> showPhone(this::showWallpaperPicker)));
-        list.addView(panelRow(getDrawable(R.drawable.ios_saat), true,
-                "Sırayla değiştir: " + minutes(prefs.getInt(KEY_SLIDE_MIN, 0)), this::showSlide));
-        list.getChildAt(0).requestFocus();
+        showWallpapers(prefs.getString(KEY_WALL, "").startsWith(FILE_PREFIX), false);
     }
 
-    private void showPresets() {
-        LinearLayout list = openPanel("Hazır olanlar", "OK ile seç. Dönmek için Geri'ye bas.");
-        panelBack = this::showWallpaperPicker;
+    private void showUploads() {
+        showWallpapers(true, false);
+    }
+
+    /** Arka plan şeridi: ekranın altında durur, fotoğrafın kendisi görünür kalır. */
+    private void showWallpapers(final boolean uploads, boolean focusTab) {
+        if (panel != null) root.removeView(panel);
+        else panelReturn = getCurrentFocus();
+        leavePanel();
+        uploadsOpen = uploads;
+        shelf.setAlpha(0f);
+
+        FrameLayout shade = new FrameLayout(this);
+        shade.setClickable(true);
+        LinearLayout strip = new LinearLayout(this);
+        strip.setOrientation(LinearLayout.VERTICAL);
+        strip.setClipChildren(false);
+
+        final List<String> files = Fotograflar.listele(this);
+        final TextView name = shadowText("", 15, true);
+        LinearLayout tabs = new LinearLayout(this);
+        tabs.setGravity(Gravity.CENTER_VERTICAL);
+        tabs.setPadding(dp(48), 0, dp(48), 0);
+        View presetTab = chip("Hazır olanlar", !uploads, () -> showWallpapers(false, true));
+        View uploadTab = chip("Yüklenenler (" + files.size() + ")", uploads, () -> showWallpapers(true, true));
+        tabs.addView(presetTab);
+        tabs.addView(uploadTab);
+        tabs.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        if (uploads) tabs.addView(chip("Gelen dosyaları al: " + (inboxOn() ? "Açık" : "Kapalı"), false, this::toggleInbox));
+        View send = chip("Telefondan gönder", false, () -> showPhone(this::showUploads));
+        tabs.addView(send);
+        tabs.addView(chip("Sırayla değiştir: " + minutes(prefs.getInt(KEY_SLIDE_MIN, 0)), false, this::showSlide));
+        strip.addView(tabs);
+
+        name.setPadding(dp(48), dp(14), dp(48), 0);
+        strip.addView(name);
+        LinearLayout thumbs = new LinearLayout(this);
+        thumbs.setClipChildren(false);
+        thumbs.setClipToPadding(false);
+        thumbs.setPadding(dp(48), dp(12), dp(36), dp(14));
         String chosen = prefs.getString(KEY_WALL, "");
         List<ImageView> marks = new ArrayList<>();
-        View first = wallRow(list, marks, "", "Gece dalgaları",
-                resThumb(R.drawable.wall_night, 4), chosen);
-        for (Object[] w : WALLS) {
-            View r = wallRow(list, marks, (String) w[0], (String) w[1], resThumb((Integer) w[3], 1), chosen);
-            if (w[0].equals(chosen)) first = r;
+        View first = null;
+        if (uploads) {
+            name.setText(files.isEmpty() ? "Henüz fotoğraf yok. Telefondan gönder ile ekleyebilirsin." : "");
+            SimpleDateFormat day = new SimpleDateFormat("d MMMM HH:mm", TR);
+            for (final String f : files) {
+                final String label = day.format(new Date(Fotograflar.dosya(this, f).lastModified()));
+                View v = thumb(marks, name, FILE_PREFIX + f, label + ", silmek için OK'a uzun bas",
+                        BitmapFactory.decodeFile(Fotograflar.kucuk(this, f).getPath()), chosen);
+                v.setOnLongClickListener(x -> {
+                    confirmDelete(f, label);
+                    return true;
+                });
+                thumbs.addView(v);
+                if (chosen.equals(FILE_PREFIX + f)) first = v;
+            }
+        } else {
+            thumbs.addView(thumb(marks, name, "", "Gece dalgaları", resThumb(R.drawable.wall_night, 4), chosen));
+            for (Object[] w : WALLS) {
+                View v = thumb(marks, name, (String) w[0], (String) w[1], resThumb((Integer) w[3], 1), chosen);
+                thumbs.addView(v);
+                if (w[0].equals(chosen)) first = v;
+            }
         }
-        first.requestFocus();
+        if (first == null) first = thumbs.getChildCount() > 0 ? thumbs.getChildAt(0) : send;
+        HorizontalScrollView scroll = new HorizontalScrollView(this);
+        scroll.setHorizontalScrollBarEnabled(false);
+        scroll.setFocusable(false);
+        scroll.addView(thumbs);
+        strip.addView(scroll);
+
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+        lp.bottomMargin = dp(30);
+        shade.addView(strip, lp);
+        mount(shade);
+        (focusTab ? (uploads ? uploadTab : presetTab) : first).requestFocus();
+    }
+
+    /** Beyaz çerçeve, içinde ince koyu çizgi: beyaz görsellerde de seçili olan belli olur. */
+    private Drawable focusRing(int radius) {
+        GradientDrawable dark = roundRect(Color.TRANSPARENT, 0, dp(radius));
+        dark.setStroke(dp(4), Color.argb(150, 15, 27, 46));
+        return new LayerDrawable(new Drawable[]{dark, roundRect(Color.TRANSPARENT, Color.WHITE, dp(radius))});
+    }
+
+    /** Büyüyen seçili kutucuk ekran kenarında kesilmesin; komşusu da biraz görünsün. */
+    private void revealWhole(final View v) {
+        v.post(() -> {
+            if (v.isAttachedToWindow() && v.hasFocus()) {
+                v.requestRectangleOnScreen(new Rect(-dp(60), 0, v.getWidth() + dp(60), v.getHeight()));
+            }
+        });
+    }
+
+    private void toggleInbox() {
+        if (inboxOn()) {
+            prefs.edit().putBoolean(KEY_INBOX, false).apply();
+        } else if (Fotograflar.izinVar(this)) {
+            prefs.edit().putBoolean(KEY_INBOX, true).apply();
+            checkInbox();
+        } else {
+            requestPermissions(new String[]{Fotograflar.izin()}, ASK_PHOTOS);
+            return;
+        }
+        showUploads();
+    }
+
+    private View chip(String label, final boolean selected, final Action action) {
+        final TextView t = panelText(label, 14, true);
+        t.setPadding(dp(14), dp(7), dp(14), dp(7));
+        t.setSingleLine(true);
+        t.setFocusable(true);
+        t.setClickable(true);
+        t.setOnClickListener(v -> action.run());
+        View.OnFocusChangeListener f = (v, on) -> {
+            t.setBackground(roundRect(on ? Color.WHITE : Color.argb(selected ? 70 : 0, 255, 255, 255), 0, dp(16)));
+            t.setTextColor(on ? INK : Color.WHITE);
+        };
+        t.setOnFocusChangeListener(f);
+        f.onFocusChange(t, false);
+        LinearLayout.LayoutParams lp = wrap();
+        lp.rightMargin = dp(6);
+        t.setLayoutParams(lp);
+        return t;
+    }
+
+    private View thumb(final List<ImageView> marks, final TextView name, final String id, final String label,
+                       Bitmap image, String chosen) {
+        final FrameLayout v = new FrameLayout(this);
+        v.setContentDescription(label);
+        v.setFocusable(true);
+        v.setClickable(true);
+        v.setOutlineProvider(rounded(dp(10)));
+        v.setClipToOutline(true);
+        ImageView img = new ImageView(this);
+        img.setImageBitmap(image);
+        img.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        v.addView(img);
+        final ImageView mark = mark(id.equals(chosen));
+        mark.setBackground(roundRect(Color.argb(190, 15, 27, 46), 0, dp(11)));
+        mark.setPadding(dp(4), dp(4), dp(4), dp(4));
+        FrameLayout.LayoutParams mlp = new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP | Gravity.END);
+        mlp.setMargins(0, dp(6), dp(6), 0);
+        v.addView(mark, mlp);
+        marks.add(mark);
+        v.setOnClickListener(x -> {
+            for (ImageView m : marks) m.setVisibility(m == mark ? View.VISIBLE : View.INVISIBLE);
+            chooseWallpaper(id);
+        });
+        v.setOnFocusChangeListener((x, on) -> {
+            float scale = on ? 1.1f : 1f;
+            v.animate().scaleX(scale).scaleY(scale).setDuration(140).start();
+            v.setElevation(on ? dp(10) : 0);
+            v.setForeground(on ? focusRing(10) : null);
+            if (!on) return;
+            name.setText(label);
+            revealWhole(v);
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(128), dp(72));
+        lp.rightMargin = dp(12);
+        v.setLayoutParams(lp);
+        return v;
+    }
+
+    private static ViewOutlineProvider rounded(final int radius) {
+        return new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
+            }
+        };
     }
 
     private Bitmap resThumb(int res, int sample) {
@@ -1065,46 +1248,6 @@ public class MainActivity extends Activity {
         o.inScaled = false;
         o.inSampleSize = sample;
         return BitmapFactory.decodeResource(getResources(), res, o);
-    }
-
-    private void showUploads() {
-        List<String> files = Fotograflar.listele(this);
-        LinearLayout list = openPanel("Yüklenenler", files.isEmpty()
-                ? "Henüz fotoğraf yok. Telefondan gönder ya da gelen dosyaları almayı aç."
-                : "OK ile seç, silmek için OK'a uzun bas.");
-        panelBack = this::showWallpaperPicker;
-        uploadsOpen = true;
-        list.addView(panelRow(getDrawable(R.drawable.ios_telefon), true, "Telefondan gönder",
-                () -> showPhone(this::showUploads)));
-        final boolean inbox = inboxOn();
-        list.addView(panelRow(getDrawable(R.drawable.ios_indir), true,
-                "Gelen dosyaları al: " + (inbox ? "Açık" : "Kapalı"), () -> {
-            if (inbox) {
-                prefs.edit().putBoolean(KEY_INBOX, false).apply();
-                showUploads();
-            } else if (Fotograflar.izinVar(this)) {
-                prefs.edit().putBoolean(KEY_INBOX, true).apply();
-                checkInbox();
-                showUploads();
-            } else {
-                requestPermissions(new String[]{Fotograflar.izin()}, ASK_PHOTOS);
-            }
-        }));
-        String chosen = prefs.getString(KEY_WALL, "");
-        List<ImageView> marks = new ArrayList<>();
-        View first = list.getChildAt(0);
-        SimpleDateFormat day = new SimpleDateFormat("d MMMM HH:mm", TR);
-        for (final String f : files) {
-            String label = day.format(new Date(Fotograflar.dosya(this, f).lastModified()));
-            View r = wallRow(list, marks, FILE_PREFIX + f, label,
-                    BitmapFactory.decodeFile(Fotograflar.kucuk(this, f).getPath()), chosen);
-            r.setOnLongClickListener(v -> {
-                confirmDelete(f, label);
-                return true;
-            });
-            if (chosen.equals(FILE_PREFIX + f)) first = r;
-        }
-        first.requestFocus();
     }
 
     private void confirmDelete(String file, String label) {
@@ -1124,18 +1267,18 @@ public class MainActivity extends Activity {
         LinearLayout list = openPanel("Telefondan gönder", "Telefon ve TV aynı Wi-Fi ağında olsun. Kamerayla QR'ı okut, fotoğrafı seç.");
         panelBack = back;
         final int[] count = {0};
-        final TextView status = panelText("Fotoğraf bekleniyor", 18, true);
+        final TextView status = panelText("Fotoğraf bekleniyor", 15, true);
         try {
             phone = new TelefondanAl(this, () -> {
                 count[0]++;
                 status.setText(count[0] + " fotoğraf geldi");
             });
             ImageView qr = new ImageView(this);
-            qr.setImageBitmap(phone.qr(dp(230)));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(230), dp(230));
+            qr.setImageBitmap(phone.qr(dp(180)));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(180), dp(180));
             lp.gravity = Gravity.CENTER_HORIZONTAL;
             list.addView(qr, lp);
-            TextView url = panelText(phone.adres(), 13, false);
+            TextView url = panelText(phone.adres(), 12, false);
             url.setGravity(Gravity.CENTER);
             url.setPadding(0, dp(8), 0, 0);
             list.addView(url);
@@ -1174,7 +1317,7 @@ public class MainActivity extends Activity {
                 for (ImageView i : marks) i.setVisibility(i == mark ? View.VISIBLE : View.INVISIBLE);
                 if (m > 0 && slideList().isEmpty()) toast("Yüklenen fotoğraf yok, önce telefondan gönder");
             });
-            r.addView(mark, new LinearLayout.LayoutParams(dp(24), dp(24)));
+            r.addView(mark, new LinearLayout.LayoutParams(dp(18), dp(18)));
             list.addView(r);
         }
         list.getChildAt(0).requestFocus();
@@ -1187,31 +1330,6 @@ public class MainActivity extends Activity {
         m.setVisibility(on ? View.VISIBLE : View.INVISIBLE);
         m.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
         return m;
-    }
-
-    private View wallRow(LinearLayout list, final List<ImageView> marks, final String id, String label,
-                         Bitmap thumb, String chosen) {
-        final ImageView mark = mark(id.equals(chosen));
-        marks.add(mark);
-        LinearLayout r = panelRow(null, false, label, () -> {
-            for (ImageView m : marks) m.setVisibility(m == mark ? View.VISIBLE : View.INVISIBLE);
-            chooseWallpaper(id);
-        });
-        ImageView img = (ImageView) r.getChildAt(0);
-        img.setImageBitmap(thumb);
-        img.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        img.getLayoutParams().width = dp(96);
-        img.getLayoutParams().height = dp(54);
-        img.setOutlineProvider(new ViewOutlineProvider() {
-            @Override
-            public void getOutline(View view, Outline outline) {
-                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(8));
-            }
-        });
-        img.setClipToOutline(true);
-        r.addView(mark, new LinearLayout.LayoutParams(dp(24), dp(24)));
-        list.addView(r);
-        return r;
     }
 
     // ------------------------------------------------------------------ TV'ye gelen fotoğraflar
@@ -1368,10 +1486,10 @@ public class MainActivity extends Activity {
     private PinInput openPin(String title, String hint) {
         LinearLayout list = openPanel(title, hint);
         final PinInput p = new PinInput();
-        p.dots = panelText("", 30, true);
+        p.dots = panelText("", 22, true);
         p.dots.setGravity(Gravity.CENTER);
         list.addView(p.dots);
-        p.message = panelText("", 15, false);
+        p.message = panelText("", 13, false);
         p.message.setGravity(Gravity.CENTER);
         p.message.setPadding(0, dp(4), 0, dp(10));
         list.addView(p.message);
@@ -1385,7 +1503,7 @@ public class MainActivity extends Activity {
                 list.addView(line);
             }
             final String k = keys[i];
-            final TextView b = panelText(k, k.length() > 1 ? 18 : 24, true);
+            final TextView b = panelText(k, k.length() > 1 ? 15 : 19, true);
             b.setGravity(Gravity.CENTER);
             b.setFocusable(true);
             b.setClickable(true);
@@ -1395,19 +1513,19 @@ public class MainActivity extends Activity {
             });
             View.OnFocusChangeListener f = (v, on) -> {
                 int base = Color.WHITE;
-                b.setBackground(roundRect(on ? base : (base & 0xFFFFFF) | 0x1E000000, 0, dp(20)));
+                b.setBackground(roundRect(on ? base : (base & 0xFFFFFF) | 0x1E000000, 0, dp(12)));
                 b.setTextColor(on ? INK : base);
             };
             b.setOnFocusChangeListener(f);
             f.onFocusChange(b, false);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(92), dp(58));
-            lp.setMargins(dp(5), dp(5), dp(5), dp(5));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(82), dp(42));
+            lp.setMargins(dp(4), dp(4), dp(4), dp(4));
             line.addView(b, lp);
             if (k.equals("5")) five = b;
         }
         // Son satır üç sütunluk kalsın, 0 tam 8'in altına gelsin
         View gap = new View(this);
-        line.addView(gap, new LinearLayout.LayoutParams(dp(102), dp(58)));
+        line.addView(gap, new LinearLayout.LayoutParams(dp(90), dp(42)));
         p.show();
         pinInput = p;
         five.requestFocus();
@@ -1599,7 +1717,7 @@ public class MainActivity extends Activity {
         GradientDrawable g = new GradientDrawable();
         g.setColor(fill);
         g.setCornerRadius(radius);
-        if (stroke != 0) g.setStroke(dp(3), stroke);
+        if (stroke != 0) g.setStroke(dp(2), stroke);
         return g;
     }
 
