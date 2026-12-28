@@ -1930,10 +1930,10 @@ public class MainActivity extends Activity {
         }));
         final boolean background = inBackground(this, pkg);
         list.addView(panelRow(getDrawable(R.drawable.ios_nota), true,
-                "Arka planda çalsın: " + (background ? "Açık" : "Kapalı"), () -> {
+                "Home'da susarsa sürdür: " + (background ? "Açık" : "Kapalı"), () -> {
             prefs.edit().putBoolean(KEY_BACKGROUND + pkg, !background).apply();
             closePanel();
-            toast(labelOf(pkg) + (background ? " ana ekranda susacak" : " ana ekranda çalmaya devam edecek"));
+            toast(labelOf(pkg) + (background ? " kendi hâline bırakıldı" : " ana ekranda çalmaya devam edecek"));
         }));
         addLockRows(list, pkg);
         list.addView(panelRow(getDrawable(R.drawable.ios_bilgi), true, "Uygulama bilgisi", new Action() {
