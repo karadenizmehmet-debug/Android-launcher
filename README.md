@@ -1,4 +1,4 @@
-# Karadeniz Launcher v3.6
+# Karadeniz Launcher v3.7
 
 Philips Android TV için sade ana ekran (launcher). TV kumandasıyla yönetilir.
 
@@ -11,6 +11,7 @@ Mehmet Karadeniz, 2026-2027
 
 ## Özellikler
 - **+ Uygulama Ekle** kutucuğu: sağdan açılan listede OK ile ekle veya çıkar
+- **2. satır:** uygulama ekleme listesinin en üstünden açılır veya kaldırılır. Uygulama, kutucuk menüsünden satır değiştirir
 - Kutucukta **OK'a uzun bas** (veya Menü tuşu): Sola taşı / Sağa taşı / Kaldır / Uygulama bilgisi
 - Seçimler TV'de kalıcı olarak saklanır
 - Kaldırılan uygulamalar listeden kendiliğinden düşer

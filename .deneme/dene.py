@@ -33,18 +33,15 @@ S='com.karadeniz.sadeev'
 
 
 
-def ses(ad): print(ad,re.findall(r'state=PlaybackState \{state=(\d)',sh('dumpsys media_session')))
-E=f'am start -n {S}/.SahteEkran'
 
-E=f'am start -n {S}/.SahteEkran';U=f'am start -n {S}/.UsttekiEkran'
-def on(): print(sh('dumpsys activity activities | grep -iE "mResumedActivity"').strip())
-sh(f'settings put secure enabled_accessibility_services {S}/{S}.HomeTusu');sh('settings put secure accessibility_enabled 1')
-ac();time.sleep(6)
-for ad in ('izinsiz','izinli'):
-    if ad=='izinli': sh(f'cmd notification allow_listener {S}/.MedyaErisimi');time.sleep(2)
-    sh(E);time.sleep(3);sh('input keyevent 126');time.sleep(1);ses(ad+' uygulamada');sh('logcat -c')
-    sh('am broadcast -a test.home');time.sleep(4);on();g(ad+'-gercek-home')
-    on();ses(ad+' ustte');print('durdu mu:',sh('logcat -d -s SAHTE'));g(ad+'-ustte')
-k(19);odak();k(22);k(22);odak();k(23);time.sleep(2);ses('karttan duraklat');k(23);time.sleep(2);ses('karttan devam')
-sh('am start -a android.settings.SETTINGS');time.sleep(3);print(sh('logcat -d -s SAHTE'));ses('baska uygulama');print(sh('dumpsys activity activities | grep -c UsttekiEkran'))
-ac();time.sleep(3);g('sonra')
+ac();time.sleep(8);g('bir-satir');k(22);g('ikinci-kutu')
+sh(f'cmd notification allow_listener {S}/.MedyaErisimi');sh(f'am startservice -n {S}/.SahteMuzik');time.sleep(5);g('muzik')
+k(19);odak();k(21,21,21);odak();g('kapak');k(22);k(22);odak();g('duraklat');k(22);odak();g('sonraki-odak');k(23);time.sleep(2);odak();g('gecis');time.sleep(4);odak();g('gecis-sonra')
+k(19);odak();g('ust');k(20,20);odak()
+for q in range(6): k(22)
+odak();k(23);time.sleep(1);g('liste');odak();k(19);odak();k(23);time.sleep(1);odak();g('liste2')
+k(23,20,23,20,23,20,23);g('liste2-secili');k(4);time.sleep(1);odak();g('iki-satir')
+for q in range(6): k(21)
+odak();k(20);odak();g('iki-satir-alt');k(19);odak();k(19);odak();k(20);k(20);odak()
+sh('input keyevent --longpress 23');time.sleep(1);g('menu');k(4);time.sleep(1);odak()
+print(sh('dumpsys gfxinfo com.karadeniz.sadeev | grep -E "Janky|Total frames"'))

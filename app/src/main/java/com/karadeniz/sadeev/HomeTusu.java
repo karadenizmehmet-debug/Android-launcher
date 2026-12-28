@@ -29,15 +29,6 @@ public class HomeTusu extends AccessibilityService {
     private int sayac;
 
     @Override
-    protected void onServiceConnected() {
-        registerReceiver(new android.content.BroadcastReceiver() {
-            @Override public void onReceive(android.content.Context c, Intent i) {
-                onKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_HOME));
-            }
-        }, new android.content.IntentFilter("test.home"));
-    }
-
-    @Override
     protected boolean onKeyEvent(KeyEvent event) {
         if (event.getKeyCode() != KeyEvent.KEYCODE_HOME) return false;
         if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
