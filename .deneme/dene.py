@@ -46,4 +46,17 @@ def med(ad): print(ad,re.findall(r'state=PlaybackState \{state=(\d)|description=
 
 
 
-ac();time.sleep(5);bas('Ayarlar');bas('Arka plan');bas('Vadi');time.sleep(3);k(4);k(4);time.sleep(2);g('ana');bas('Ayarlar');bas('Boşta');bas('Şimdi');time.sleep(2);g('bosta')
+
+def iz(ad): g(ad);print(ad,re.findall(r' text="([^"]+)"',dok())[:14])
+ac();time.sleep(8);odak();iz('ana');k(19);odak();k(23);time.sleep(6);iz('radyolar');k(23);time.sleep(12);iz('caliyor');odak();med('radyo')
+k(4);bas('Saatlik hava');iz('tahmin');k(4)
+bas('Kaynak');iz('kaynak');k(4)
+bas('Ayarlar');iz('ayarlar');bas('Kutucuk boyutu');bas('Kutucuk boyutu');bas('Kutucuk boyutu');k(4)
+bas('Arka plan');bas('Vadi');bas('Yüklenenler');iz('yuklenen');k(4);k(4)
+bas('Arka plan');bas('Sırayla');iz('sira');k(4);k(4);k(4)
+k(20);odak();bas('Ekle');iz('ekle');bas('+ Satır');bas('Satır ekle');k(4);time.sleep(1);iz('satir2');k(19);odak();k(20);odak()
+k(19);bas('Play Store',True);bas('Google Play Store',True);iz('menu');bas('PIN ile');k(8,8,8,8);time.sleep(1);k(8,8,8,8);time.sleep(1);iz('kilit')
+bas('Google Play Store');iz('pin');k(8,8,8,8);time.sleep(4);g('acildi');k(3);ac()
+bas('Arka plan');bas('Telefondan');iz('qr');k(4);k(4)
+bas('Ayarlar');bas('Boşta');bas('Şimdi');time.sleep(2);g('bosta');k(4);time.sleep(1);iz('donus');odak()
+print('COKME',sh('logcat -d | grep -A12 "FATAL EXCEPTION"'))
