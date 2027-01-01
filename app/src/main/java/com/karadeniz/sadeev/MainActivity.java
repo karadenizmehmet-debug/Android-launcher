@@ -2316,6 +2316,8 @@ public class MainActivity extends Activity {
         shelf.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
         headerPill.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
         View back = panelReturn == null ? null
+                // Listeden satır eklenmiş ya da kaldırılmış olabilir: ekrandaki satırda kalınır
+                : String.valueOf(panelReturn.getTag()).startsWith(TAG_ADD) ? findTile(TAG_ADD + shownRow)
                 : panelReturn.getTag() != null ? findTile(panelReturn.getTag())
                 : panelReturn == radioPill || inside(panelReturn, mediaCard)
                 ? (mediaCard.getVisibility() != View.VISIBLE ? radioPill : inside(panelReturn, mediaCard) ? panelReturn : mediaPlayKey)
