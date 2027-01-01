@@ -14,7 +14,7 @@ Mehmet Karadeniz, 2026-2027
 
 ## Özellikler
 - **+ Uygulama Ekle** kutucuğu: sağdan açılan listede OK ile ekle veya çıkar
-- **2. satır:** uygulama ekleme listesinin en üstünden açılır veya kaldırılır. Uygulama, kutucuk menüsünden satır değiştirir
+- **Satırlar:** en çok 5 satır. Hepsi aynı yerde durur, aşağı tuşuyla sıradaki satır öncekinin yerine kayar. + kutucuğundan eklenir veya kaldırılır, uygulama kutucuk menüsünden satır değiştirir
 - Kutucukta **OK'a uzun bas** (veya Menü tuşu): Sola taşı / Sağa taşı / Kaldır / Uygulama bilgisi
 - Seçimler TV'de kalıcı olarak saklanır
 - Kaldırılan uygulamalar listeden kendiliğinden düşer
