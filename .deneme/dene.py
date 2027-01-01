@@ -43,12 +43,5 @@ def med(ad): print(ad,re.findall(r'state=PlaybackState \{state=(\d)|description=
 
 
 
-ac();time.sleep(9);g('ana');k(19);odak();g('yukari');k(19);odak();k(22);odak();k(22);odak();k(22);odak();k(20);odak()
-for q in range(4):
-    if 'content-desc="Radyo seç"' in dok(): break
-k(20);k(19);k(22,22);odak()
-bas('Radyo seç');time.sleep(9);bas('Power FM');time.sleep(12);g('liste');k(4);k(4);time.sleep(2);k(19);odak();g('radyo');k(21);odak();k(21);odak();g('kapak')
-bas('Arka plan');time.sleep(1);bas('Gün batımında');time.sleep(3);k(4);k(4);time.sleep(2);g('iskele')
-bas('Akşehir');time.sleep(1);g('hava');k(4);k(4);time.sleep(1);odak()
-bas('Ayarlar');bas('Boşta');bas('Şimdi');time.sleep(3);g('bosta');k(20);k(20);time.sleep(2)
-bas('Radyoyu kapat');time.sleep(3);sh(f'cmd notification allow_listener {S}/.MedyaErisimi');sh(f'am startservice -n {S}/.SahteMuzik');time.sleep(5);g('muzik')
+
+ac();time.sleep(9);k(22);k(19);odak();k(23);time.sleep(9);odak();k(23);time.sleep(9);k(4);time.sleep(2);odak();k(20);odak();k(19);odak();g('kart');k(19);odak();k(21);odak();k(21);odak();k(20);odak();k(20);odak()
