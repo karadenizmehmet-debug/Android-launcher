@@ -1,5 +1,5 @@
 /*
- * Karadeniz Launcher — telefondan fotoğraf alma
+ * K Launcher — telefondan fotoğraf alma
  * QR paneli açıkken ev ağında küçük bir sayfa sunar; panel kapanınca durur.
  * Adresteki rastgele anahtarı bilmeyen istekler geri çevrilir.
  * Mehmet Karadeniz, 2026-2027

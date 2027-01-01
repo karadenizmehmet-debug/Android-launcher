@@ -1,5 +1,5 @@
 /*
- * Karadeniz Launcher — kullanıcının yüklediği arka plan fotoğrafları
+ * K Launcher — kullanıcının yüklediği arka plan fotoğrafları
  * Mehmet Karadeniz, 2026-2027
  */
 package com.karadeniz.sadeev;

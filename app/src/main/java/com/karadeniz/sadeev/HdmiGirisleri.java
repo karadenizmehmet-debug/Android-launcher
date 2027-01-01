@@ -1,5 +1,5 @@
 /*
- * Karadeniz Launcher — TV'nin HDMI girişleri
+ * K Launcher — TV'nin HDMI girişleri
  * Mehmet Karadeniz, 2026-2027
  */
 package com.karadeniz.sadeev;

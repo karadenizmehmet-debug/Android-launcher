@@ -1,5 +1,5 @@
 /*
- * Karadeniz Launcher — radyo listesi (radio-browser.info) ve seçili radyo
+ * K Launcher — radyo listesi (radio-browser.info) ve seçili radyo
  * Mehmet Karadeniz, 2026-2027
  */
 package com.karadeniz.sadeev;

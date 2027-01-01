@@ -1,5 +1,5 @@
 /*
- * Karadeniz Launcher — müzik uygulamasının üstünde açılan ana ekran
+ * K Launcher — müzik uygulamasının üstünde açılan ana ekran
  * Mehmet Karadeniz, 2026-2027
  */
 package com.karadeniz.sadeev;
