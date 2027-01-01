@@ -15,46 +15,62 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
-import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.media.MediaMetadata;
-import android.media.MediaPlayer;
+import android.media.session.MediaController;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
-import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
-import android.os.PowerManager;
 import android.os.SystemClock;
+import android.util.Log;
 import android.widget.Toast;
 
-import java.io.IOException;
-import java.util.List;
+import androidx.media3.common.C;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.Metadata;
+import androidx.media3.common.MimeTypes;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.Player;
+import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.extractor.metadata.icy.IcyInfo;
+
+import java.util.Locale;
+
 
 /** Medya oturumu açtığı için çalan radyo, diğer müzikler gibi ana ekrandaki kartta görünür. */
 public class RadyoCalar extends Service implements AudioManager.OnAudioFocusChangeListener {
 
     private static final String KANAL = "radyo";
-    private static final String KIMLIK = "id";
-    private static final int BAGLANMA_MS = 20000;
-    private static final int EN_COK_DENEME = 3;
+    private static final String RADYO = "radyo";
+    private static final int BAGLANMA_MS = 12000;
+    /** Çalarken kopan yayına kaç kez yeniden bağlanılır */
+    private static final int EN_COK_DENEME = 4;
     /** Duraklatılıp unutulan radyo bellekte kalmasın */
     private static final int BOSTA_MS = 10 * 60000;
 
-    /** Açık radyo (duraklatılmış olabilir); yoksa null */
-    static volatile String acik;
-    static volatile boolean caliyor;
+    enum Durum { KAPALI, BAGLANIYOR, CALIYOR, DURAKLADI, CALMADI }
+
+    /** Son açılan radyonun kimliği ve durumu */
+    static volatile String sonId;
+    static volatile Durum durum = Durum.KAPALI;
+    private static volatile MediaSession.Token jeton;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private SharedPreferences prefs;
     private AudioManager ses;
     private MediaSession oturum;
-    private MediaPlayer calar;
-    private WifiManager.WifiLock wifi;
+    private ExoPlayer calar;
     private Radyolar.Istasyon radyo;
+    private int adres;
     private int deneme;
+    /** Bu radyo en az bir kez çaldı mı? Çaldıysa kopunca baştan denenir. */
+    private boolean caldi;
+    private String sarki;
     private boolean odakIcinDurdu;
 
     private final Runnable baglanamadi = () -> koptu();
@@ -69,10 +85,18 @@ public class RadyoCalar extends Service implements AudioManager.OnAudioFocusChan
         }
     };
 
-    static void cal(Context c, String id) {
-        Intent i = new Intent(c, RadyoCalar.class).putExtra(KIMLIK, id);
+    static void cal(Context c, Radyolar.Istasyon r) {
+        sonId = r.id;
+        durum = Durum.BAGLANIYOR;
+        Intent i = new Intent(c, RadyoCalar.class).putExtra(RADYO, r.yaz());
         if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i);
         else c.startService(i);
+    }
+
+    /** Açık radyonun denetimi; radyo kapalıysa null. Kendi oturumumuz olduğu için izin gerekmez. */
+    static MediaController denetim(Context c) {
+        MediaSession.Token t = jeton;
+        return t == null ? null : new MediaController(c, t);
     }
 
     static void kapat(Context c) {
@@ -89,16 +113,13 @@ public class RadyoCalar extends Service implements AudioManager.OnAudioFocusChan
         super.onCreate();
         prefs = getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE);
         ses = (AudioManager) getSystemService(AUDIO_SERVICE);
-        WifiManager w = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
-        if (w != null) {
-            wifi = w.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, KANAL);
-            wifi.setReferenceCounted(false);
-        }
         oturum = new MediaSession(this, KANAL);
+        jeton = oturum.getSessionToken();
         oturum.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS);
         oturum.setCallback(new MediaSession.Callback() {
             @Override
             public void onPlay() {
+                adres = 0;
                 deneme = 0;
                 baglan();
             }
@@ -112,23 +133,13 @@ public class RadyoCalar extends Service implements AudioManager.OnAudioFocusChan
             public void onStop() {
                 stopSelf();
             }
-
-            @Override
-            public void onSkipToNext() {
-                gec(1);
-            }
-
-            @Override
-            public void onSkipToPrevious() {
-                gec(-1);
-            }
         });
         registerReceiver(ekran, new IntentFilter(Intent.ACTION_SCREEN_OFF));
     }
 
     @Override
     public int onStartCommand(Intent i, int f, int no) {
-        Radyolar.Istasyon r = i == null ? null : Radyolar.bul(prefs, i.getStringExtra(KIMLIK));
+        Radyolar.Istasyon r = i == null ? null : Radyolar.Istasyon.oku(i.getStringExtra(RADYO));
         // Sistem, hizmet her başlatıldığında bildirim ister
         startForeground(1, bildirim(r == null ? getString(R.string.app_name) : r.ad));
         if (r == null) stopSelf();
@@ -138,8 +149,11 @@ public class RadyoCalar extends Service implements AudioManager.OnAudioFocusChan
 
     private void ac(Radyolar.Istasyon r) {
         radyo = r;
-        acik = r.id;
+        sonId = r.id;
+        adres = 0;
         deneme = 0;
+        caldi = false;
+        sarki = null;
         tanit();
         baglan();
         new Thread(() -> {
@@ -153,20 +167,11 @@ public class RadyoCalar extends Service implements AudioManager.OnAudioFocusChan
     private void tanit() {
         MediaMetadata.Builder b = new MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, radyo.ad)
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, "Canlı radyo");
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, sarki == null ? "Canlı radyo" : sarki);
         Bitmap logo = Radyolar.logo(this, radyo.id);
         if (logo != null) b.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, logo);
         oturum.setMetadata(b.build());
         ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).notify(1, bildirim(radyo.ad));
-    }
-
-    /** Ana ekrandaki sıraya göre önceki ya da sonraki radyo */
-    private void gec(int adim) {
-        List<String> l = MainActivity.radyoSirasi(prefs);
-        if (l.isEmpty() || radyo == null) return;
-        int yer = l.indexOf(radyo.id);
-        Radyolar.Istasyon r = Radyolar.bul(prefs, l.get(((yer < 0 ? 0 : yer + adim) + l.size()) % l.size()));
-        if (r != null && l.size() > 1) ac(r);
     }
 
     private void baglan() {
@@ -180,44 +185,73 @@ public class RadyoCalar extends Service implements AudioManager.OnAudioFocusChan
         odakIcinDurdu = false;
         oturum.setActive(true);
         bildir(PlaybackState.STATE_BUFFERING);
-        final MediaPlayer m = new MediaPlayer();
-        calar = m;
-        m.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
-                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
-        m.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK);
-        if (wifi != null) wifi.acquire();
-        m.setOnPreparedListener(x -> {
-            if (calar != m) return;
-            handler.removeCallbacks(baglanamadi);
-            deneme = 0;
-            m.start();
-            bildir(PlaybackState.STATE_PLAYING);
+        final ExoPlayer p = new ExoPlayer.Builder(this, new DefaultMediaSourceFactory(
+                new DefaultHttpDataSource.Factory()
+                        .setUserAgent("KaradenizLauncher/4 (Android TV)")
+                        // Birçok radyo http'den https'ye ya da tersine yönlendiriyor
+                        .setAllowCrossProtocolRedirects(true)
+                        .setConnectTimeoutMs(8000)
+                        .setReadTimeoutMs(10000))).build();
+        calar = p;
+        p.setWakeMode(C.WAKE_MODE_NETWORK);
+        p.addListener(new Player.Listener() {
+            @Override
+            public void onPlaybackStateChanged(int d) {
+                if (calar != p) return;
+                if (d == Player.STATE_READY) {
+                    handler.removeCallbacks(baglanamadi);
+                    if (!caldi) Radyolar.sec(prefs, radyo);
+                    caldi = true;
+                    deneme = 0;
+                    bildir(PlaybackState.STATE_PLAYING);
+                } else if (d == Player.STATE_BUFFERING) {
+                    bildir(PlaybackState.STATE_BUFFERING);
+                    handler.removeCallbacks(baglanamadi);
+                    handler.postDelayed(baglanamadi, BAGLANMA_MS);
+                } else if (d == Player.STATE_ENDED) {
+                    // Canlı yayın bitmez; "bitti" bağlantının koptuğu anlamına gelir
+                    handler.post(baglanamadi);
+                }
+            }
+
+            @Override
+            public void onPlayerError(PlaybackException e) {
+                Log.w(KANAL, radyo.ad + " " + radyo.adresler.get(adres) + ": " + e.getErrorCodeName());
+                if (calar == p) handler.post(baglanamadi);
+            }
+
+            @Override
+            public void onMetadata(Metadata m) {
+                for (int i = 0; i < m.length(); i++) {
+                    if (!(m.get(i) instanceof IcyInfo) || calar != p) continue;
+                    String ad = ((IcyInfo) m.get(i)).title;
+                    ad = ad == null ? "" : ad.trim();
+                    sarki = ad.length() < 3 ? null : ad;
+                    tanit();
+                }
+            }
         });
-        m.setOnErrorListener((x, ne, ek) -> {
-            if (calar == m) koptu();
-            return true;
-        });
-        // Canlı yayın bitmez; "bitti" bağlantının koptuğu anlamına gelir
-        m.setOnCompletionListener(x -> {
-            if (calar == m) koptu();
-        });
+        String url = radyo.adresler.get(adres);
+        MediaItem.Builder parca = new MediaItem.Builder().setUri(url);
+        if (url.toLowerCase(Locale.ROOT).contains("m3u8")) parca.setMimeType(MimeTypes.APPLICATION_M3U8);
+        p.setMediaItem(parca.build());
+        p.setPlayWhenReady(true);
+        p.prepare();
         handler.postDelayed(baglanamadi, BAGLANMA_MS);
-        try {
-            m.setDataSource(radyo.url);
-            m.prepareAsync();
-        } catch (IOException | IllegalArgumentException | SecurityException | IllegalStateException e) {
-            handler.post(baglanamadi);
-        }
     }
 
+    /** Sıradaki adresi dener; hepsi denendiyse radyoyu kapatır. */
     private void koptu() {
         birak();
-        if (++deneme < EN_COK_DENEME) {
+        boolean tekrar = caldi ? ++deneme < EN_COK_DENEME : adres + 1 < radyo.adresler.size();
+        if (tekrar) {
+            if (!caldi || deneme > 1) adres = (adres + 1) % radyo.adresler.size();
             bildir(PlaybackState.STATE_BUFFERING);
-            handler.postDelayed(yenidenBaglan, 1500);
+            handler.postDelayed(yenidenBaglan, caldi ? 1500 : 100);
             return;
         }
-        Toast.makeText(this, radyo.ad + " çalmadı. Yayın şu an kapalı olabilir", Toast.LENGTH_LONG).show();
+        Toast.makeText(this, radyo.ad + " çalmadı. Başka bir radyo seç", Toast.LENGTH_LONG).show();
+        durum = Durum.CALMADI;
         stopSelf();
     }
 
@@ -232,18 +266,17 @@ public class RadyoCalar extends Service implements AudioManager.OnAudioFocusChan
         handler.removeCallbacks(baglanamadi);
         handler.removeCallbacks(yenidenBaglan);
         handler.removeCallbacks(kapan);
-        if (wifi != null && wifi.isHeld()) wifi.release();
         if (calar != null) calar.release();
         calar = null;
     }
 
-    private void bildir(int durum) {
-        caliyor = durum != PlaybackState.STATE_PAUSED;
+    private void bildir(int d) {
+        durum = d == PlaybackState.STATE_PLAYING ? Durum.CALIYOR
+                : d == PlaybackState.STATE_PAUSED ? Durum.DURAKLADI : Durum.BAGLANIYOR;
         oturum.setPlaybackState(new PlaybackState.Builder()
                 .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE
-                        | PlaybackState.ACTION_STOP | PlaybackState.ACTION_SKIP_TO_NEXT
-                        | PlaybackState.ACTION_SKIP_TO_PREVIOUS)
-                .setState(durum, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f, SystemClock.elapsedRealtime()).build());
+                        | PlaybackState.ACTION_STOP)
+                .setState(d, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f, SystemClock.elapsedRealtime()).build());
     }
 
     @Override
@@ -252,13 +285,13 @@ public class RadyoCalar extends Service implements AudioManager.OnAudioFocusChan
             // Başka uygulama ses açtı
             stopSelf();
         } else if (ne == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
-            if (!caliyor) return;
+            if (calar == null) return;
             duraklat();
             odakIcinDurdu = true;
         } else if (ne == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
-            if (calar != null) calar.setVolume(0.3f, 0.3f);
+            if (calar != null) calar.setVolume(0.3f);
         } else if (ne == AudioManager.AUDIOFOCUS_GAIN) {
-            if (calar != null) calar.setVolume(1f, 1f);
+            if (calar != null) calar.setVolume(1f);
             else if (odakIcinDurdu) baglan();
         }
     }
@@ -282,8 +315,8 @@ public class RadyoCalar extends Service implements AudioManager.OnAudioFocusChan
     public void onDestroy() {
         super.onDestroy();
         birak();
-        acik = null;
-        caliyor = false;
+        jeton = null;
+        if (durum != Durum.CALMADI) durum = Durum.KAPALI;
         radyo = null;
         unregisterReceiver(ekran);
         ses.abandonAudioFocus(this);

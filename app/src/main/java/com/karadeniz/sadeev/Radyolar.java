@@ -1,5 +1,5 @@
 /*
- * Karadeniz Launcher — radyo listesi (radio-browser.info) ve ana ekrana eklenen radyolar
+ * Karadeniz Launcher — radyo listesi (radio-browser.info) ve seçili radyo
  * Mehmet Karadeniz, 2026-2027
  */
 package com.karadeniz.sadeev;
@@ -28,21 +28,53 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
+import java.util.Map;
 
 final class Radyolar {
 
     static final class Istasyon {
-        String id, ad, url, logo;
+        String id, ad, logo;
+        /** Aynı radyonun bilinen yayın adresleri; biri açılmazsa sıradaki denenir. */
+        final List<String> adresler = new ArrayList<>();
+
+        private void adresEkle(String a) {
+            if (a.startsWith("http") && !adresler.contains(a) && adresler.size() < EN_COK_ADRES) adresler.add(a);
+        }
+
+        String yaz() {
+            try {
+                return new JSONObject().put("id", id).put("ad", ad).put("logo", logo)
+                        .put("adresler", new JSONArray(adresler)).toString();
+            } catch (JSONException e) {
+                return "";
+            }
+        }
+
+        static Istasyon oku(String json) {
+            try {
+                JSONObject o = new JSONObject(json);
+                Istasyon r = new Istasyon();
+                r.id = o.getString("id");
+                r.ad = o.getString("ad");
+                r.logo = o.optString("logo");
+                JSONArray a = o.getJSONArray("adresler");
+                for (int i = 0; i < a.length(); i++) r.adresler.add(a.getString(i));
+                return r;
+            } catch (JSONException e) {
+                return null;
+            }
+        }
     }
 
-    /** Ana ekran sıralarında radyolar bu ekle başlar, uygulamalardan böyle ayrılır. */
+    /** 3.9'da radyolar uygulamaların arasındaydı ve bu ekle başlıyordu. */
     static final String EK = "radyo:";
 
-    private static final String KAYIT = "radyolar";
+    private static final String KAYIT = "radyo";
+    private static final String ESKI_KAYIT = "radyolar";
+    private static final int EN_COK_ADRES = 6;
     /** Gönüllülerin sunucuları: biri yanıt vermezse sıradaki denenir. */
     private static final String[] SUNUCULAR = {"de1", "de2", "fi1", "all"};
     private static final int EN_COK = 200;
@@ -72,19 +104,27 @@ final class Radyolar {
 
     private static List<Istasyon> coz(String json) throws JSONException {
         List<Istasyon> l = new ArrayList<>();
-        Set<String> adlar = new HashSet<>();
+        Map<String, Istasyon> adlar = new HashMap<>();
         JSONArray a = new JSONArray(json);
         for (int i = 0; i < a.length(); i++) {
             JSONObject o = a.getJSONObject(i);
-            Istasyon r = new Istasyon();
-            r.id = EK + o.optString("stationuuid");
-            r.ad = o.optString("name").trim().replaceAll("\\s+", " ");
-            r.url = o.optString("url_resolved");
-            if (r.url.isEmpty()) r.url = o.optString("url");
-            r.logo = o.optString("favicon");
-            // Aynı radyo birkaç kez kayıtlı olabiliyor; en çok dinleneni kalsın
-            if (r.ad.isEmpty() || !r.url.startsWith("http") || !adlar.add(r.ad.toLowerCase(Locale.ROOT))) continue;
-            l.add(r);
+            String ad = o.optString("name").trim().replaceAll("\\s+", " ");
+            if (ad.isEmpty()) continue;
+            String cozulmus = o.optString("url_resolved"), ham = o.optString("url");
+            // Aynı radyo birkaç kez kayıtlı olabiliyor: tek satırda toplanır, adresleri yedek olur
+            String anahtar = ad.toLowerCase(new Locale("tr", "TR")).replaceAll("[^\\p{L}\\p{N}]", "");
+            Istasyon r = adlar.get(anahtar);
+            if (r == null) {
+                r = new Istasyon();
+                r.id = o.optString("stationuuid");
+                r.ad = ad;
+                r.logo = o.optString("favicon");
+            }
+            r.adresEkle(cozulmus);
+            // Çalma listesi dosyaları oynatılamaz; çözülmüş adresi zaten alındı
+            if (!ham.matches("(?i).*\\.(pls|m3u|asx)(\\?.*)?")) r.adresEkle(ham);
+            if (r.logo.isEmpty()) r.logo = o.optString("favicon");
+            if (!r.adresler.isEmpty() && adlar.put(anahtar, r) == null) l.add(r);
         }
         return l;
     }
@@ -92,7 +132,7 @@ final class Radyolar {
     /** Rehber, dinlenmeleri sayarak sıralıyor; çalınınca haber verilir. */
     static void dinlendi(String id) {
         try {
-            indir("https://" + SUNUCULAR[0] + ".api.radio-browser.info/json/url/" + id.substring(EK.length()), 65536);
+            indir("https://" + SUNUCULAR[0] + ".api.radio-browser.info/json/url/" + id, 65536);
         } catch (IOException ignored) {
         }
     }
@@ -116,45 +156,39 @@ final class Radyolar {
         }
     }
 
-    // ------------------------------------------------------------------ kayıtlı radyolar
+    // ------------------------------------------------------------------ seçili radyo
 
-    private static JSONObject kayitlar(SharedPreferences p) {
-        try {
-            return new JSONObject(p.getString(KAYIT, "{}"));
-        } catch (JSONException e) {
-            return new JSONObject();
-        }
+    /** Ana ekrandaki radyo; seçilmediyse null */
+    static Istasyon secili(SharedPreferences p) {
+        String s = p.getString(KAYIT, "");
+        return s.isEmpty() ? null : Istasyon.oku(s);
     }
 
-    static Istasyon bul(SharedPreferences p, String id) {
-        JSONObject o = kayitlar(p).optJSONObject(id);
-        if (o == null) return null;
-        Istasyon r = new Istasyon();
-        r.id = id;
-        r.ad = o.optString("ad");
-        r.url = o.optString("url");
-        r.logo = o.optString("logo");
-        return r;
+    static void sec(SharedPreferences p, Istasyon r) {
+        p.edit().putString(KAYIT, r.yaz()).apply();
     }
 
-    static void kaydet(SharedPreferences p, Istasyon r) {
-        JSONObject hepsi = kayitlar(p);
+    /** 3.9'da satırlara eklenen radyolardan ilki, ana ekranın tek radyosu olur. */
+    static void eskidenAl(Context c, SharedPreferences p, String id) {
+        JSONObject o = null;
         try {
-            hepsi.put(r.id, new JSONObject().put("ad", r.ad).put("url", r.url).put("logo", r.logo));
+            o = new JSONObject(p.getString(ESKI_KAYIT, "{}")).optJSONObject(id);
         } catch (JSONException ignored) {
         }
-        p.edit().putString(KAYIT, hepsi.toString()).apply();
-    }
-
-    static void sil(Context c, SharedPreferences p, String id) {
-        JSONObject hepsi = kayitlar(p);
-        hepsi.remove(id);
-        p.edit().putString(KAYIT, hepsi.toString()).apply();
-        logoDosyasi(c, id).delete();
+        p.edit().remove(ESKI_KAYIT).apply();
+        File[] logolar = c.getFilesDir().listFiles((d, ad) -> ad.startsWith("logo_"));
+        if (logolar != null) for (File f : logolar) f.delete();
+        if (o == null || secili(p) != null) return;
+        Istasyon r = new Istasyon();
+        r.id = id.substring(EK.length());
+        r.ad = o.optString("ad");
+        r.logo = o.optString("logo");
+        r.adresEkle(o.optString("url"));
+        sec(p, r);
     }
 
     private static File logoDosyasi(Context c, String id) {
-        return new File(c.getFilesDir(), "logo_" + id.substring(EK.length()).replaceAll("[^A-Za-z0-9-]", ""));
+        return new File(c.getFilesDir(), "logo_" + id.replaceAll("[^A-Za-z0-9-]", ""));
     }
 
     /** İndirilmiş logo; yoksa null. */
