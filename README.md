@@ -1,4 +1,4 @@
-# Karadeniz Launcher v3.7
+# Karadeniz Launcher v3.8
 
 Philips Android TV için sade ana ekran (launcher). TV kumandasıyla yönetilir.
 

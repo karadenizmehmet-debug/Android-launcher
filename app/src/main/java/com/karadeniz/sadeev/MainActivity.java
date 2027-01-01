@@ -740,7 +740,7 @@ public class MainActivity extends Activity {
         mediaTitle.setSingleLine(true);
         // Uzun şarkı adı kayarak okunur
         mediaTitle.setEllipsize(TextUtils.TruncateAt.MARQUEE);
-        mediaTitle.setMarqueeRepeatLimit(-1);
+        mediaTitle.setMarqueeRepeatLimit(3);
         mediaTitle.setSelected(true);
         side.addView(mediaTitle);
         mediaArtist = panelText("", 13, false);
@@ -764,9 +764,10 @@ public class MainActivity extends Activity {
         bar.addView(mediaFill);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, dp(4), 1f);
         blp.setMargins(dp(8), 0, dp(8), 0);
-        progress.addView(mediaAt);
+        mediaLength.setGravity(Gravity.END);
+        progress.addView(mediaAt, new LinearLayout.LayoutParams(dp(30), ViewGroup.LayoutParams.WRAP_CONTENT));
         progress.addView(bar, blp);
-        progress.addView(mediaLength);
+        progress.addView(mediaLength, new LinearLayout.LayoutParams(dp(30), ViewGroup.LayoutParams.WRAP_CONTENT));
         mediaBar = progress;
         LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -832,6 +833,17 @@ public class MainActivity extends Activity {
         return b;
     }
 
+    /**
+     * Süre yazılarının genişliği sabittir: her saniye genişlik değişirse kart yeniden düzenlenir
+     * ve kayan şarkı adı başa sarar.
+     */
+    private void timeWidth(int w) {
+        if (mediaAt.getLayoutParams().width == w) return;
+        mediaAt.getLayoutParams().width = w;
+        mediaLength.getLayoutParams().width = w;
+        mediaAt.requestLayout();
+    }
+
     private static String time(long ms) {
         long sec = Math.max(0, ms / 1000);
         return sec >= 3600 ? String.format(TR, "%d:%02d:%02d", sec / 3600, sec / 60 % 60, sec % 60)
@@ -860,6 +872,7 @@ public class MainActivity extends Activity {
         if (p.sureMs > 0) {
             long at = Math.max(0, Math.min(p.sureMs, p.konumMs));
             mediaFill.setScaleX(at / (float) p.sureMs);
+            timeWidth(dp(p.sureMs >= 3600000 ? 46 : 30));
             setIfNew(mediaAt, time(at));
             setIfNew(mediaLength, time(p.sureMs));
         }
