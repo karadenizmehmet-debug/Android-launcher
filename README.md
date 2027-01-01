@@ -1,4 +1,4 @@
-# K Launcher v4.1
+# K Launcher v4.2
 
 Philips Android TV için sade ana ekran (launcher). TV kumandasıyla yönetilir.
 
@@ -10,7 +10,7 @@ Mehmet Karadeniz, 2026-2027
 - Sol üstte ad + sürüm, tarih ve hava, altında saat; sağ üstte Kaynak, Arka plan, Ayarlar
 
 - Kutucuk boyutu ve saydamlığı Ayarlar'dan değişir
-- Yazı tipleri: saat Tenor Sans, tarih ve hava [Urbanist](https://github.com/coreyhu/Urbanist) (ikisi de SIL OFL)
+- Yazı tipleri: saat Nunito, tarih ve hava [Urbanist](https://github.com/coreyhu/Urbanist) (ikisi de SIL OFL)
 
 ## Özellikler
 - **+ Uygulama Ekle** kutucuğu: sağdan açılan listede OK ile ekle veya çıkar
