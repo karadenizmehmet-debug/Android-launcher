@@ -119,6 +119,5 @@
             android:name=".RadyoCalar"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
-        <service android:name=".SahteMuzik" android:exported="true" android:process=":sahte" />
     </application>
 </manifest>

@@ -46,10 +46,5 @@ def med(ad): print(ad,re.findall(r'state=PlaybackState \{state=(\d)|description=
 
 
 
-subprocess.run(['adb','root']);time.sleep(5);subprocess.run(['adb','wait-for-device'])
-sh('settings put global auto_time 0');sh('settings put system time_12_24 24')
-def saat(t): print(sh(f'date 0102{t}2027.45; am broadcast -a android.intent.action.TIME_SET').strip()[-90:])
-saat('0040');ac();time.sleep(5);g('ana41');bas('Ayarlar');bas('Boşta');bas('Şimdi');time.sleep(2);g('bosta')
-saat('0041');time.sleep(17);g('bosta42');time.sleep(58);g('bosta43')
-k(4);time.sleep(2);saat('0051');time.sleep(17);g('ana52')
-print(sh('dumpsys activity top | grep -n "TextView\|FrameLayout\|LinearLayout" | head -60'))
+ac();time.sleep(6);g('ana');bas('Ayarlar');bas('Boşta');bas('Şimdi');time.sleep(2);g('bosta')
+x=dok();print(re.findall(r'text="(\d\d:\d\d)"[^>]*bounds="([^"]*)"',x));time.sleep(60);g('bosta2')

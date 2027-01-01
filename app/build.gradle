@@ -12,7 +12,7 @@ android {
         targetSdk 34
         // CI her derlemede artırır; uygulama yeni sürümü bu koddan anlar
         versionCode((System.getenv('SURUM_KODU') ?: '1000').toInteger())
-        versionName '4.1'
+        versionName '4.1.1'
     }
 
     signingConfigs {
