@@ -35,11 +35,18 @@ final class DuvarSecici extends Bolum {
     private static final String[] SLIDE_FROM = {"Hepsi", "Hazır olanlar", "Yüklenenler", "Seçtiklerim"};
     TelefondanAl phone;
     boolean uploadsOpen;
+    /** Seçim kipinin doldurduğu liste: arka plan sırası ya da tablo */
+    private String pickKey = DuvarKagidi.KEY_SLIDE_PICKS;
 
     /** Seçim bitince sıra yalnız seçilenlerle döner; süre seçilmemişse sorulur. */
     private void finishPicking() {
+        if (pickKey.equals(TabloModu.KEY_PICKS)) {
+            pickKey = DuvarKagidi.KEY_SLIDE_PICKS;
+            ev.tabloModu.showSettings();
+            return;
+        }
         boolean uploads = uploadsOpen;
-        if (ev.duvarKagidi.picks().isEmpty()) {
+        if (ev.duvarKagidi.picks(pickKey).isEmpty()) {
             if (ev.prefs.getInt(DuvarKagidi.KEY_SLIDE_FROM, 0) == DuvarKagidi.FROM_PICKS) ev.prefs.edit().putInt(DuvarKagidi.KEY_SLIDE_FROM, 0).apply();
             showWallpapers(uploads, false);
             return;
@@ -98,7 +105,10 @@ final class DuvarSecici extends Bolum {
         final TextView done = (TextView) chip("", true, this::finishPicking);
         View send = chip("Telefondan gönder", false, () -> showPhone(this::showUploads));
         if (picking) {
-            done.setText("Bitti, " + ev.duvarKagidi.picks().size() + " görsel seçili");
+            done.setText("Bitti, " + ev.duvarKagidi.picks(pickKey).size() + " görsel seçili");
+            if (pickKey.equals(TabloModu.KEY_PICKS)) {
+                tabs.addView(chip("Telefondan gönder", false, () -> showPhone(() -> showWallpapers(true, false, true, null))));
+            }
             tabs.addView(done);
         } else {
             if (uploads) tabs.addView(chip("Gelen dosyaları al: " + (inboxOn() ? "Açık" : "Kapalı"), false, this::toggleInbox));
@@ -189,8 +199,15 @@ final class DuvarSecici extends Bolum {
         return v;
     }
 
+    /** Çerçevede duracak görseller arka plandan ayrı seçilir. */
+    void pickForTablo() {
+        pickKey = TabloModu.KEY_PICKS;
+        showWallpapers(!Fotograflar.listele(ev).isEmpty(), false, true, null);
+    }
+
     private void startPicking(boolean uploads, String id) {
-        if (id != null && !ev.duvarKagidi.picks().contains(id)) ev.duvarKagidi.togglePick(id);
+        pickKey = DuvarKagidi.KEY_SLIDE_PICKS;
+        if (id != null && !ev.duvarKagidi.picks(pickKey).contains(id)) ev.duvarKagidi.togglePick(pickKey, id);
         showWallpapers(uploads, false, true, id);
     }
 
@@ -215,7 +232,7 @@ final class DuvarSecici extends Bolum {
         img.setImageBitmap(image);
         img.setScaleType(ImageView.ScaleType.CENTER_CROP);
         v.addView(img);
-        final ImageView mark = mark(counter != null ? ev.duvarKagidi.picks().contains(id) : id.equals(chosen));
+        final ImageView mark = mark(counter != null ? ev.duvarKagidi.picks(pickKey).contains(id) : id.equals(chosen));
         mark.setBackground(roundRect(Color.argb(190, 15, 27, 46), 0, dp(11)));
         mark.setPadding(dp(4), dp(4), dp(4), dp(4));
         FrameLayout.LayoutParams mlp = new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP | Gravity.END);
@@ -224,8 +241,8 @@ final class DuvarSecici extends Bolum {
         marks.add(mark);
         v.setOnClickListener(x -> {
             if (counter != null) {
-                mark.setVisibility(ev.duvarKagidi.togglePick(id) ? View.VISIBLE : View.INVISIBLE);
-                counter.setText("Bitti, " + ev.duvarKagidi.picks().size() + " görsel seçili");
+                mark.setVisibility(ev.duvarKagidi.togglePick(pickKey, id) ? View.VISIBLE : View.INVISIBLE);
+                counter.setText("Bitti, " + ev.duvarKagidi.picks(pickKey).size() + " görsel seçili");
                 return;
             }
             for (ImageView m : marks) m.setVisibility(m == mark ? View.VISIBLE : View.INVISIBLE);
@@ -259,7 +276,9 @@ final class DuvarSecici extends Bolum {
         list.addView(panelRow(ev.getDrawable(R.drawable.ios_solok), true, "Vazgeç", this::showUploads));
         list.addView(panelRow(ev.getDrawable(R.drawable.ios_cop), true, "Sil", () -> {
             Fotograflar.sil(ev, file);
-            if (ev.duvarKagidi.picks().contains(DuvarKagidi.FILE_PREFIX + file)) ev.duvarKagidi.togglePick(DuvarKagidi.FILE_PREFIX + file);
+            for (String k : new String[]{DuvarKagidi.KEY_SLIDE_PICKS, TabloModu.KEY_PICKS}) {
+                if (ev.duvarKagidi.picks(k).contains(DuvarKagidi.FILE_PREFIX + file)) ev.duvarKagidi.togglePick(k, DuvarKagidi.FILE_PREFIX + file);
+            }
             if (ev.prefs.getString(DuvarKagidi.KEY_WALL, "").equals(DuvarKagidi.FILE_PREFIX + file)) ev.duvarKagidi.chooseWallpaper("");
             showUploads();
         }));
@@ -328,7 +347,7 @@ final class DuvarSecici extends Bolum {
             ev.prefs.edit().putInt(DuvarKagidi.KEY_SLIDE_FROM, (from + 1) % SLIDE_FROM.length).apply();
             showSlide();
         }));
-        list.addView(panelRow(ev.getDrawable(R.drawable.ios_onay), true, "Görselleri seç (" + ev.duvarKagidi.picks().size() + ")",
+        list.addView(panelRow(ev.getDrawable(R.drawable.ios_onay), true, "Görselleri seç (" + ev.duvarKagidi.picks(DuvarKagidi.KEY_SLIDE_PICKS).size() + ")",
                 () -> startPicking(false, null)));
         int now = ev.prefs.getInt(DuvarKagidi.KEY_SLIDE_MIN, 0);
         final List<ImageView> marks = new ArrayList<>();

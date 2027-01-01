@@ -28,6 +28,7 @@ public class MainActivity extends Activity {
     final DuvarSecici duvarSecici = new DuvarSecici(this);
     final HavaPaneli havaPaneli = new HavaPaneli(this);
     final BostaEkrani bostaEkrani = new BostaEkrani(this);
+    final TabloModu tabloModu = new TabloModu(this);
     final Ayarlar ayarlar = new Ayarlar(this);
     final Oynatici oynatici = new Oynatici(this);
     final Kaynaklar kaynaklar = new Kaynaklar(this);
@@ -189,11 +190,7 @@ public class MainActivity extends Activity {
             if (e.getAction() == KeyEvent.ACTION_UP) swallowKey = 0;
             return true;
         }
-        // Tablo duvardayken sol ve sağ tuşları çerçeveyi değiştirir
-        if (bostaEkrani.tabloOpen() && (k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT)) {
-            if (fresh) bostaEkrani.stepFrame(k == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1);
-            return true;
-        }
+        if (bostaEkrani.idle != null && tabloModu.key(k, fresh)) return true;
         // Ses ve müzik tuşları boşta ekranını kapatmaz; diğer ilk tuş yalnızca ana ekranı geri getirir
         if (bostaEkrani.idle != null && !BostaEkrani.isSoundKey(k)) {
             if (fresh) {
