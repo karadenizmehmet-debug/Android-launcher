@@ -161,7 +161,7 @@ final class BostaEkrani extends Bolum {
 
     void showTabloSettings() {
         LinearLayout list = ev.yanPanel.openPanel("Tablo modu",
-                "Kumandaya dokunulmayınca görsel duvarda asılı gibi durur. Tablo açıkken sol ve sağ tuşları çerçeveyi değiştirir.");
+                "Kumandaya dokunulmayınca TV çerçeveli bir tablo gibi durur. Tablo açıkken sol ve sağ tuşları çerçeveyi değiştirir.");
         ev.yanPanel.panelBack = ev.ayarlar::showSettings;
         list.addView(panelRow(ev.getDrawable(R.drawable.ios_cal), true, "Şimdi göster", () -> {
             ev.yanPanel.closePanel();

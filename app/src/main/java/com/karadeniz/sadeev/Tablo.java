@@ -4,13 +4,11 @@ import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapShader;
-import android.graphics.BlurMaskFilter;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.RadialGradient;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
@@ -18,20 +16,23 @@ import android.view.View;
 
 import java.util.Random;
 
-/** Duvar kâğıdını duvara asılmış çerçeveli bir resim gibi çizer. Duvar, çerçeve ve gölge görsel dosyası olmadan boyanır. */
+/** Görseli çerçeveli bir tablo gibi çizer. Çerçeve ekranın kenarına oturur, TV'nin kendisi tablo olur. */
 final class Tablo extends View {
 
     static final String[] CERCEVE = {"Çerçevesiz", "İnce siyah", "Ceviz", "Altın", "Beyaz"};
 
-    /** Duvar, çerçeve ve içindeki resim. Çerçevesizde zemin yoktur, resim ekranı doldurur. */
+    /** Çerçeve ve içindeki resim. Çerçevesizde zemin yoktur, resim ekranı doldurur. */
     static final class Sahne {
         final Bitmap zemin;
         final Bitmap resim;
+        /** Resmin görünen parçası */
+        final Rect kesit;
         final RectF yer;
 
-        Sahne(Bitmap zemin, Bitmap resim, RectF yer) {
+        Sahne(Bitmap zemin, Bitmap resim, Rect kesit, RectF yer) {
             this.zemin = zemin;
             this.resim = resim;
+            this.kesit = kesit;
             this.yer = yer;
         }
     }
@@ -82,7 +83,7 @@ final class Tablo extends View {
     private void ciz(Canvas c, Sahne s) {
         if (s.zemin != null) c.drawBitmap(s.zemin, 0, 0, null);
         RectF r = s.yer;
-        c.drawBitmap(s.resim, null, r, paint);
+        c.drawBitmap(s.resim, s.kesit, r, paint);
         if (s.zemin == null) return;
         // Resim çerçevenin biraz içinde durur: üst ve sol kenarına gölge düşer
         float d = getHeight() * 0.014f;
@@ -92,13 +93,15 @@ final class Tablo extends View {
         c.drawRect(r.left, r.top, r.left + d * 0.7f, r.bottom, shade);
     }
 
-    /** Ağır iş burada; arka planda çağrılır. Çerçeve resmin kendi oranına göre kurulur. */
+    /** Ağır iş burada; arka planda çağrılır. */
     static Sahne boya(int tur, Bitmap resim, int w, int h) {
-        if (tur <= 0 || tur >= CERCEVE.length) return new Sahne(null, resim, new RectF(0, 0, w, h));
-        int[] duvar = {0, 0xFFB9B6B0, 0xFF8E9A8C, 0xFF2F4A45, 0xFF7F93A3};
-        float[] kalin = {0, 0.022f, 0.05f, 0.075f, 0.04f};
-        float[] paspartu = {0, 0.085f, 0.065f, 0.012f, 0.07f};
-        int[] kagit = {0, 0xFFF4F2ED, 0xFFEFE8D8, 0xFF5E4517, 0xFFF7F6F3};
+        int rw = resim.getWidth(), rh = resim.getHeight();
+        if (tur <= 0 || tur >= CERCEVE.length) {
+            return new Sahne(null, resim, new Rect(0, 0, rw, rh), new RectF(0, 0, w, h));
+        }
+        float[] kalin = {0, 0.03f, 0.06f, 0.09f, 0.05f};
+        float[] paspartu = {0, 0.075f, 0.065f, 0.01f, 0.065f};
+        int[] kagit = {0, 0xFFF4F2ED, 0xFFEFE8D8, 0xFF2B433E, 0xFFF7F6F3};
         // Köşe boyunca dıştan içe renkler: pervazın kabartması
         int[][] profil = {null,
                 {0xFF2C2C2E, 0xFF161617, 0xFF0D0D0E, 0xFF232325},
@@ -107,44 +110,37 @@ final class Tablo extends View {
                 {0xFFFFFFFF, 0xFFF1F0EC, 0xFFE2E0DA, 0xFFF6F5F1}};
 
         float f = kalin[tur] * h, m = paspartu[tur] * h;
-        float oran = resim.getWidth() / (float) resim.getHeight();
-        // Dikey resim biraz daha uzun durur; çok yatık olan ekranın dışına taşmaz
-        float ih = h * (tur == 3 ? 0.62f : 0.6f) * (oran < 1.1f ? 1.06f : 1f), iw = ih * oran;
-        if (iw > w * 0.68f) {
-            iw = w * 0.68f;
-            ih = iw / oran;
+        RectF dis = new RectF(0, 0, w, h);
+        RectF pas = new RectF(f, f, w - f, h - f);
+        RectF ic = new RectF(f + m, f + m, w - f - m, h - f - m);
+        Rect kesit = new Rect(0, 0, rw, rh);
+        float oran = rw / (float) rh, yer = ic.width() / ic.height();
+        if (Math.abs(oran / yer - 1f) < 0.15f) {
+            // Ekrana yakın oranda: kenardan azıcık kırpılır, paspartu her yanda eşit kalır
+            if (oran > yer) kesit.inset(Math.round((rw - rh * yer) / 2), 0);
+            else kesit.inset(0, Math.round((rh - rw / yer) / 2));
+        } else if (oran < yer) {
+            // Dikey ya da kareye yakın resim kesilmez, yanlarda paspartu genişler
+            if (tur == 3) ic.inset(0, h * 0.05f);
+            float iw = ic.height() * oran;
+            ic.left = (w - iw) / 2;
+            ic.right = (w + iw) / 2;
+        } else {
+            float ih = ic.width() / oran;
+            ic.top = (h - ih) / 2;
+            ic.bottom = (h + ih) / 2;
         }
-        float cx = w / 2f, cy = h * 0.485f;
-        RectF ic = new RectF(cx - iw / 2, cy - ih / 2, cx + iw / 2, cy + ih / 2);
-        RectF pas = new RectF(ic.left - m, ic.top - m, ic.right + m, ic.bottom + m);
-        RectF dis = new RectF(pas.left - f, pas.top - f, pas.right + f, pas.bottom + f);
 
         Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(out);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
-        c.drawColor(duvar[tur]);
-        siva(c, p, w, h);
-        // Yukarıdan vuran ışık
-        p.setShader(new RadialGradient(cx, h * 0.12f, w * 0.62f, new int[]{0x38FFFFFF, 0x00FFFFFF, 0x66000000},
-                new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
-        c.drawRect(0, 0, w, h, p);
-        p.setShader(null);
-
-        // Duvara düşen gölge: biri geniş ve yumuşak, biri çerçevenin dibinde
-        p.setColor(0x78000000);
-        p.setMaskFilter(new BlurMaskFilter(h * 0.035f, BlurMaskFilter.Blur.NORMAL));
-        c.drawRect(dis.left + h * 0.008f, dis.top + h * 0.035f, dis.right + h * 0.012f, dis.bottom + h * 0.04f, p);
-        p.setColor(0x8C000000);
-        p.setMaskFilter(new BlurMaskFilter(h * 0.008f, BlurMaskFilter.Blur.NORMAL));
-        c.drawRect(dis.left + 1, dis.top + h * 0.008f, dis.right + h * 0.003f, dis.bottom + h * 0.009f, p);
-        p.setMaskFilter(null);
-
         p.setColor(kagit[tur]);
         c.drawRect(pas, p);
+        doku(c, p, w, h);
         pervaz(c, p, dis, f, profil[tur], tur == 2);
 
         // Pervazın paspartuya düşen gölgesi
-        float g = Math.min(m, h * 0.018f);
+        float g = h * 0.018f;
         p.setColor(Color.BLACK);
         p.setShader(new LinearGradient(0, pas.top, 0, pas.top + g, 0x55000000, 0, Shader.TileMode.CLAMP));
         c.drawRect(pas.left, pas.top, pas.right, pas.top + g, p);
@@ -153,14 +149,14 @@ final class Tablo extends View {
         p.setShader(null);
 
         // Paspartunun eğik kesilmiş kenarı
-        if (tur != 3) {
+        if (tur != 3 || ic.width() < pas.width() * 0.9f) {
             float k = h * 0.0035f;
             p.setColor(0xFFC9C4B8);
             c.drawRect(ic.left - k, ic.top - k, ic.right + k, ic.bottom + k, p);
             p.setColor(Color.WHITE);
             c.drawRect(ic.left, ic.top, ic.right + k, ic.bottom + k, p);
         }
-        return new Sahne(out, resim, ic);
+        return new Sahne(out, resim, kesit, ic);
     }
 
     /** Dört kenar köşede 45 derece birleşir; ışık üstten geldiği için her kenarın tonu ayrıdır. */
@@ -219,8 +215,8 @@ final class Tablo extends View {
         p.setStyle(Paint.Style.FILL);
     }
 
-    /** Boyalı duvarın ince pütürü. */
-    private static void siva(Canvas c, Paint p, int w, int h) {
+    /** Paspartu kâğıdının ince pütürü. */
+    private static void doku(Canvas c, Paint p, int w, int h) {
         int n = 256;
         int[] px = new int[n * n];
         Random rnd = new Random(3);
