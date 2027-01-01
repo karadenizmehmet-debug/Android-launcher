@@ -1,4 +1,4 @@
-# K Launcher v4.0
+# K Launcher v4.1
 
 Philips Android TV için sade ana ekran (launcher). TV kumandasıyla yönetilir.
 
@@ -7,10 +7,10 @@ Mehmet Karadeniz, 2026-2027
 ## Görünüm
 - Tam ekran duvar kâğıdı
 - Altta tek sıra uygulama kutucuğu (16:9 banner), odaklanınca büyür ve beyaz çerçeve alır
-- Sol üstte ad + sürüm, hemen altında saat, tarih ve hava; sağ üstte Kaynak, Arka plan, Ayarlar
+- Sol üstte ad + sürüm, tarih ve hava, altında saat; sağ üstte Kaynak, Arka plan, Ayarlar
 
 - Kutucuk boyutu ve saydamlığı Ayarlar'dan değişir
-- Saat yazısı: [Urbanist](https://github.com/coreyhu/Urbanist) (SIL OFL)
+- Yazı tipleri: saat Tenor Sans, tarih ve hava [Urbanist](https://github.com/coreyhu/Urbanist) (ikisi de SIL OFL)
 
 ## Özellikler
 - **+ Uygulama Ekle** kutucuğu: sağdan açılan listede OK ile ekle veya çıkar
