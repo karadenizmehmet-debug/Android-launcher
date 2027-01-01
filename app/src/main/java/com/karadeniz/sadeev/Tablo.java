@@ -23,63 +23,67 @@ final class Tablo extends View {
 
     static final String[] CERCEVE = {"Çerçevesiz", "İnce siyah", "Ceviz", "Altın", "Beyaz"};
 
-    /** Duvar ve çerçeve; resim değişince yeniden boyanmaz. Çerçevesizde boştur. */
+    /** Duvar, çerçeve ve içindeki resim. Çerçevesizde zemin yoktur, resim ekranı doldurur. */
     static final class Sahne {
         final Bitmap zemin;
-        final RectF resim;
+        final Bitmap resim;
+        final RectF yer;
 
-        Sahne(Bitmap zemin, RectF resim) {
+        Sahne(Bitmap zemin, Bitmap resim, RectF yer) {
             this.zemin = zemin;
             this.resim = resim;
+            this.yer = yer;
         }
     }
 
     private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
     private final Paint shade = new Paint();
     private Sahne sahne;
-    private Bitmap resim;
-    private Bitmap eski;
+    private Sahne eski;
     private float gecis = 1f;
+    private ValueAnimator anim;
 
     Tablo(Context c) {
         super(c);
     }
 
-    void sahneKoy(Sahne s) {
+    /** Yeni sahne eskisinin üstünde yavaşça belirir. */
+    void koy(Sahne s) {
+        if (anim != null) anim.cancel();
+        eski = sahne;
         sahne = s;
+        gecis = 1f;
         invalidate();
-    }
-
-    /** Yeni görsel eskisinin üstünde yavaşça belirir. */
-    void resimKoy(Bitmap b) {
-        if (b == null || b == resim) return;
-        eski = resim;
-        resim = b;
-        if (eski == null) {
-            invalidate();
-            return;
-        }
+        if (eski == null) return;
         gecis = 0f;
-        ValueAnimator a = ValueAnimator.ofFloat(0f, 1f);
-        a.setDuration(1500);
-        a.addUpdateListener(v -> {
+        anim = ValueAnimator.ofFloat(0f, 1f);
+        anim.setDuration(1200);
+        anim.addUpdateListener(v -> {
             gecis = (float) v.getAnimatedValue();
             if (gecis == 1f) eski = null;
             invalidate();
         });
-        a.start();
+        anim.start();
     }
 
     @Override
     protected void onDraw(Canvas c) {
-        if (sahne == null || resim == null) return;
-        if (sahne.zemin != null) c.drawBitmap(sahne.zemin, 0, 0, null);
-        RectF r = sahne.resim;
-        paint.setAlpha(255);
-        if (eski != null) c.drawBitmap(eski, null, r, paint);
-        paint.setAlpha(eski == null ? 255 : Math.round(gecis * 255));
-        c.drawBitmap(resim, null, r, paint);
-        if (sahne.zemin == null) return;
+        if (sahne == null) return;
+        if (eski == null) {
+            ciz(c, sahne);
+            return;
+        }
+        ciz(c, eski);
+        int kat = c.saveLayerAlpha(0, 0, getWidth(), getHeight(), Math.round(gecis * 255));
+        ciz(c, sahne);
+        c.restoreToCount(kat);
+    }
+
+    private void ciz(Canvas c, Sahne s) {
+        if (s.zemin != null) c.drawBitmap(s.zemin, 0, 0, null);
+        RectF r = s.yer;
+        c.drawBitmap(s.resim, null, r, paint);
+        if (s.zemin == null) return;
         // Resim çerçevenin biraz içinde durur: üst ve sol kenarına gölge düşer
         float d = getHeight() * 0.014f;
         shade.setShader(new LinearGradient(0, r.top, 0, r.top + d, 0x78000000, 0, Shader.TileMode.CLAMP));
@@ -88,9 +92,9 @@ final class Tablo extends View {
         c.drawRect(r.left, r.top, r.left + d * 0.7f, r.bottom, shade);
     }
 
-    /** Ağır iş burada; arka planda çağrılır. */
-    static Sahne boya(int tur, int w, int h) {
-        if (tur <= 0 || tur >= CERCEVE.length) return new Sahne(null, new RectF(0, 0, w, h));
+    /** Ağır iş burada; arka planda çağrılır. Çerçeve resmin kendi oranına göre kurulur. */
+    static Sahne boya(int tur, Bitmap resim, int w, int h) {
+        if (tur <= 0 || tur >= CERCEVE.length) return new Sahne(null, resim, new RectF(0, 0, w, h));
         int[] duvar = {0, 0xFFB9B6B0, 0xFF8E9A8C, 0xFF2F4A45, 0xFF7F93A3};
         float[] kalin = {0, 0.022f, 0.05f, 0.075f, 0.04f};
         float[] paspartu = {0, 0.085f, 0.065f, 0.012f, 0.07f};
@@ -103,7 +107,13 @@ final class Tablo extends View {
                 {0xFFFFFFFF, 0xFFF1F0EC, 0xFFE2E0DA, 0xFFF6F5F1}};
 
         float f = kalin[tur] * h, m = paspartu[tur] * h;
-        float ih = h * (tur == 3 ? 0.62f : 0.6f), iw = ih * w / h;
+        float oran = resim.getWidth() / (float) resim.getHeight();
+        // Dikey resim biraz daha uzun durur; çok yatık olan ekranın dışına taşmaz
+        float ih = h * (tur == 3 ? 0.62f : 0.6f) * (oran < 1.1f ? 1.06f : 1f), iw = ih * oran;
+        if (iw > w * 0.68f) {
+            iw = w * 0.68f;
+            ih = iw / oran;
+        }
         float cx = w / 2f, cy = h * 0.485f;
         RectF ic = new RectF(cx - iw / 2, cy - ih / 2, cx + iw / 2, cy + ih / 2);
         RectF pas = new RectF(ic.left - m, ic.top - m, ic.right + m, ic.bottom + m);
@@ -150,7 +160,7 @@ final class Tablo extends View {
             p.setColor(Color.WHITE);
             c.drawRect(ic.left, ic.top, ic.right + k, ic.bottom + k, p);
         }
-        return new Sahne(out, ic);
+        return new Sahne(out, resim, ic);
     }
 
     /** Dört kenar köşede 45 derece birleşir; ışık üstten geldiği için her kenarın tonu ayrıdır. */
