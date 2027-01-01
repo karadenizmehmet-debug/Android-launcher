@@ -996,8 +996,8 @@ public class MainActivity extends Activity {
         idleSong.addView(words, new LinearLayout.LayoutParams(dp(560), ViewGroup.LayoutParams.WRAP_CONTENT));
         box.addView(idleSong);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.START);
-        lp.setMargins(dp(56), 0, 0, dp(52));
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
+        lp.setMargins(dp(48), dp(36), 0, 0);
         idle.addView(box, lp);
         idle.setAlpha(0f);
         root.addView(idle, new FrameLayout.LayoutParams(
@@ -1030,7 +1030,7 @@ public class MainActivity extends Activity {
             // Yazılar saatlerce aynı noktada durup ekranda iz bırakmasın
             View box = idle.getChildAt(0);
             box.setTranslationX((float) (Math.random() * dp(48)));
-            box.setTranslationY((float) (-Math.random() * dp(36)));
+            box.setTranslationY((float) (Math.random() * dp(28)));
         }
         idleWeather.setText(weatherNow == null ? "" : "Akşehir " + weatherNow.derece + "°, " + weatherNow.durum.toLowerCase(TR));
         Calan.Parca p = mediaNow;
