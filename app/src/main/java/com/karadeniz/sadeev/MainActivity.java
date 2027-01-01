@@ -1993,6 +1993,7 @@ public class MainActivity extends Activity {
     private void showRadioPill(boolean show) {
         refreshRadioPill();
         radioPill.setVisibility(show ? View.VISIBLE : View.GONE);
+        weatherBox.setNextFocusRightId(show ? radioPill.getId() : mediaCover.getId());
     }
 
     private void playRadio() {
@@ -2168,7 +2169,7 @@ public class MainActivity extends Activity {
     }
 
     private View addTile(final int rowIndex) {
-        FrameLayout tile = baseTile(TAG_ADD + rowIndex, "Uygulama ekle", true);
+        FrameLayout tile = baseTile(TAG_ADD + rowIndex, "Ekle", true);
         // Sıranın sonunda sağ tuşu üst şeride atlamasın
         tile.setNextFocusRightId(tile.getId());
         tile.setBackgroundColor(Color.argb(40, 255, 255, 255));

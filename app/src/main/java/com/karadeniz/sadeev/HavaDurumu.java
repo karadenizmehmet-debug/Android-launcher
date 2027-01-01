@@ -68,11 +68,11 @@ final class HavaDurumu {
         isci.shutdownNow();
     }
 
-    /** Sık çağrılabilir: başarıda yarım saatte bir, hatada iki dakikada bir istek yapar. */
+    /** Sık çağrılabilir: başarıda yarım saatte bir, hatada yarım dakikada bir istek yapar. */
     void bak() {
         long simdi = SystemClock.elapsedRealtime();
         if (kapali || simdi < sonraki) return;
-        sonraki = simdi + 2 * DK;
+        sonraki = simdi + DK / 2;
         isci.execute(() -> {
             Hava h = null;
             try {

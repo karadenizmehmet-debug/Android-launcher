@@ -41,11 +41,10 @@ def med(ad): print(ad,re.findall(r'state=PlaybackState \{state=(\d)|description=
 
 
 
-P='/data/local/tmp/'
-ac();time.sleep(8);g('ana');k(19);odak();k(19);odak();g('ust-ad');k(20);odak();k(22);odak();k(23);time.sleep(9);k(20,20);k(23);time.sleep(8);k(4);time.sleep(2);odak();g('radyo');k(20);odak();k(19);odak();k(19);odak();g('ust-sag')
-k(22,22);odak();k(23);time.sleep(1);k(20,20,20,20);odak();k(23);time.sleep(1);g('orta-boy');k(23,23);k(20);k(23);time.sleep(1);g('cok-saydam');k(23,23);k(4);time.sleep(1)
-bas('Arka plan');time.sleep(1);bas('Gün batımında');time.sleep(3);k(4);k(4);time.sleep(2);g('iskele');bas('Kaynak');time.sleep(1);k(4);k(4);ac()
-k(4);time.sleep(1);k(22,22,22);odak();k(23);time.sleep(1);g('satir-liste');k(19);odak();k(23);time.sleep(1);k(23,20,23,20,23);g('satir2-liste');k(4);time.sleep(1);odak();g('satir2')
-k(19);odak();g('satir1');k(20);odak();k(20);odak();k(22,22,22,22);odak();k(23);time.sleep(1);k(19,19);odak();k(23);time.sleep(1);k(20,20,23);k(4);time.sleep(1);odak();g('satir3');k(19);k(19);odak();k(19);odak();k(20);odak();k(20);odak()
-sh('input keyevent --longpress 23');time.sleep(1);g('menu');k(4);time.sleep(1);odak();k(4);time.sleep(1);odak()
-bas('Ayarlar');bas('Boşta');bas('Şimdi');time.sleep(3);g('bosta')
+
+ac();time.sleep(9);k(22,22,22);odak();k(23);time.sleep(1);odak();k(19);odak();k(23);time.sleep(1);g('satir2-liste');k(23,20,23);k(4);time.sleep(1);odak();g('satir2')
+k(19);odak();g('satir1');k(20);odak();k(22,22,22);odak();k(23);time.sleep(1);k(19,19);odak();k(23);time.sleep(1);k(20,20,23);k(4);time.sleep(1);odak();g('satir3')
+k(20);odak();k(19);odak();k(19);odak();k(19);odak();k(22);odak();k(20);odak();k(20);odak()
+sh('input keyevent --longpress 23');time.sleep(1);g('menu');k(4);time.sleep(1);odak();k(4);time.sleep(1);odak();g('basa-dondu')
+k(20);k(22,22,22);odak();k(23);time.sleep(1);k(19);odak();k(23);time.sleep(1);k(4);time.sleep(1);odak();g('satir-kaldirildi')
+k(4);k(19);odak();k(22);odak();k(23);time.sleep(9);k(23);time.sleep(8);k(4);time.sleep(2);odak();g('radyo')
