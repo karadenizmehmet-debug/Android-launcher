@@ -804,12 +804,12 @@ public class MainActivity extends Activity {
             cell.setGravity(Gravity.CENTER_HORIZONTAL);
             TextView t = panelText(d.ad, 13, line.getChildCount() == 0);
             t.setAlpha(line.getChildCount() == 0 ? 1f : 0.8f);
-            cell.addView(t);
+            cell.addView(t, wrap());
             LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(24), dp(24));
             ilp.setMargins(0, dp(8), 0, dp(6));
             cell.addView(tinted(d.simge), ilp);
-            cell.addView(panelText(d.derece + "°", 17, true));
-            cell.addView(rain(d.yagis));
+            cell.addView(panelText(d.derece + "°", 17, true), wrap());
+            cell.addView(rain(d.yagis), wrap());
             line.addView(cell, new LinearLayout.LayoutParams(dp(58), ViewGroup.LayoutParams.WRAP_CONTENT));
         }
         hours.addView(line);
@@ -909,6 +909,7 @@ public class MainActivity extends Activity {
             restartIdle();
             return;
         }
+        nameUnder(shelf, null);
         idle = new FrameLayout(this);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -930,10 +931,11 @@ public class MainActivity extends Activity {
         idleArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
         idleArt.setOutlineProvider(rounded(dp(10)));
         idleArt.setClipToOutline(true);
-        idleSong.addView(idleArt, new LinearLayout.LayoutParams(dp(60), dp(60)));
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(dp(60), dp(60));
+        alp.rightMargin = dp(16);
+        idleSong.addView(idleArt, alp);
         LinearLayout words = new LinearLayout(this);
         words.setOrientation(LinearLayout.VERTICAL);
-        words.setPadding(dp(16), 0, 0, 0);
         idleTitle = shadowText("", 20, true);
         idleTitle.setEllipsize(TextUtils.TruncateAt.END);
         idleArtist = shadowText("", 15, false);
@@ -964,7 +966,7 @@ public class MainActivity extends Activity {
     }
 
     private View[] homeParts() {
-        return new View[]{shelf, brand, headerPill, footer, focusedName};
+        return new View[]{shelf, brand, headerPill, footer};
     }
 
     private void updateIdle() {
@@ -1223,14 +1225,14 @@ public class MainActivity extends Activity {
         if (art == null) {
             Drawable icon = null;
             try {
-                if (p.paket != null) icon = pm.getApplicationIcon(p.paket);
+                if (p.paket != null && !p.paket.equals(getPackageName())) icon = pm.getApplicationIcon(p.paket);
             } catch (PackageManager.NameNotFoundException ignored) {
             }
             mediaArt.clearColorFilter();
             if (icon != null) {
                 mediaArt.setImageDrawable(icon);
             } else {
-                mediaArt.setImageResource(R.drawable.ios_nota);
+                mediaArt.setImageResource(p.paket == null ? R.drawable.ios_nota : R.drawable.ios_radyo);
                 mediaArt.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
             }
         }
@@ -1454,7 +1456,7 @@ public class MainActivity extends Activity {
     /** Düğmenin adını hemen altında gösterir; ad null ise kaldırır. */
     private void nameUnder(View v, String name) {
         focusedName.animate().cancel();
-        if (name == null) {
+        if (name == null || idle != null) {
             focusedName.setAlpha(0f);
             return;
         }
