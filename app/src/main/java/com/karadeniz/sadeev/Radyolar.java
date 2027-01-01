@@ -9,6 +9,8 @@ import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 
+import android.util.Log;
+
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -169,11 +171,15 @@ final class Radyolar {
             while (Math.max(o.outWidth, o.outHeight) / o.inSampleSize > 800) o.inSampleSize *= 2;
             o.inJustDecodeBounds = false;
             Bitmap b = BitmapFactory.decodeByteArray(v, 0, v.length, o);
-            if (b == null) return false;
+            if (b == null) {
+                Log.w("Radyolar", "Logo çözülemedi: " + r.logo);
+                return false;
+            }
             try (FileOutputStream f = new FileOutputStream(logoDosyasi(c, r.id))) {
                 return b.compress(Bitmap.CompressFormat.PNG, 100, f);
             }
         } catch (IOException e) {
+            Log.w("Radyolar", "Logo alınamadı: " + r.logo, e);
             return false;
         }
     }

@@ -37,14 +37,13 @@ S='com.karadeniz.sadeev'
 
 
 def med(ad): print(ad,re.findall(r'state=PlaybackState \{state=(\d)|description=([^\n]*)',sh('dumpsys media_session'))[:4],'acik:',sh('dumpsys activity services com.karadeniz.sadeev | grep -c RadyoCalar').strip())
+
 sh(f'cmd notification allow_listener {S}/.MedyaErisimi')
-ac();time.sleep(8);k(19);odak();g('hava-odak');k(23);time.sleep(1);g('hava');odak();k(22,22,22,22);g('hava-kaydir');k(4);time.sleep(1);odak()
-k(20);k(22,22,22,22);odak();k(23);time.sleep(1);g('liste');odak();k(19);odak();k(23);time.sleep(9);odak();g('radyolar')
-k(23,20,23,20,23);time.sleep(5);g('radyo-secili')
-k(4);time.sleep(1);k(4);time.sleep(1);odak();g('ana');k(21);odak();k(21,21);odak();k(23);time.sleep(9);med('calma');g('caliyor');odak()
-k(19);odak();k(22,22,22,22);odak();k(23);time.sleep(8);med('sonraki');odak();g('sonraki')
-k(21,23);time.sleep(2);med('duraklat');g('durdu');k(23);time.sleep(7);med('devam')
-sh('am start -a android.settings.SETTINGS');time.sleep(5);med('baska ekran');ac();time.sleep(3)
-bas('Arka plan');g('serit');bas('Boşta ekranı');g('bosta-ayar');bas('Şimdi göster');time.sleep(3);g('bosta');k(24);time.sleep(1);g('bosta-ses');k(22);time.sleep(1);g('bosta-cikis');odak()
-k(19);k(22);k(21,21,21,21);odak();k(23);time.sleep(2);med('kapat');g('kapandi')
-bas('Uygulama ekle');bas('Radyo ekle');time.sleep(4);bas('Radyo ara');time.sleep(2);g('ara');sh('input text power');time.sleep(1);g('ara-yazi');sh('input keyevent 66');time.sleep(7);g('ara-sonuc');odak()
+ac();time.sleep(8);k(19);k(23);time.sleep(1);g('hava');k(4);time.sleep(1)
+k(20);k(22,22,22,22);k(23);time.sleep(1);k(19);odak();k(23);time.sleep(9)
+k(23,20,23,20,23,20,23,20,20,23);time.sleep(6);k(19,19,19,19,19,19,19);k(23);time.sleep(2);odak();g('ara');sh('input text radyo');time.sleep(1);g('ara-yazi');k(66);time.sleep(8);odak();g('ara-sonuc')
+k(4);time.sleep(5);g('geri');k(4);k(4);time.sleep(1);k(21,21);odak();k(23);time.sleep(8);med('calma');g('caliyor')
+print(sh('logcat -d -s Radyolar | cut -c1-260'))
+k(19);odak();k(19);odak();k(22,22,22,22);k(21);odak();k(23);time.sleep(1);odak();k(19);k(22,22);odak();k(23);time.sleep(1);odak();k(23);time.sleep(3);g('bosta');k(24);time.sleep(1);k(22);time.sleep(1);g('cikis');odak()
+k(20,20);odak();sh('input keyevent --longpress 23');time.sleep(1);g('menu');k(4)
+k(19);k(22);odak();k(21,21,21);odak();k(23);time.sleep(4);med('kapat');g('kapandi')
