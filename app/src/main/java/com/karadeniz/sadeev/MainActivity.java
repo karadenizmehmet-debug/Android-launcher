@@ -1604,6 +1604,10 @@ public class MainActivity extends Activity {
         t.setTypeface(font("saat"));
         t.setIncludeFontPadding(false);
         t.setLetterSpacing(0.01f);
+        // Yer baştan en geniş rakama göre ayrılır: "00:41"den "00:42"ye geçerken son rakam kesilmesin
+        float widest = 0;
+        for (char c = '0'; c <= '9'; c++) widest = Math.max(widest, t.getPaint().measureText(String.valueOf(c)));
+        t.setMinWidth((int) Math.ceil(widest * 4 + t.getPaint().measureText(":")) + dp(8));
         // Rakamın sol boşluğu kadar geri çek: saat, adın hizasında başlasın
         t.setTranslationX(-sizeSp * getResources().getDisplayMetrics().scaledDensity * 0.05f);
         t.addOnLayoutChangeListener((v, l, top, right, b, ol, ot, or, ob) -> {
