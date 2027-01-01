@@ -1,4 +1,4 @@
-# Karadeniz Launcher v3.9
+# Karadeniz Launcher v4.0
 
 Philips Android TV için sade ana ekran (launcher). TV kumandasıyla yönetilir.
 
@@ -7,7 +7,7 @@ Mehmet Karadeniz, 2026-2027
 ## Görünüm
 - Tam ekran duvar kâğıdı
 - Altta tek sıra uygulama kutucuğu (16:9 banner), odaklanınca büyür ve beyaz çerçeve alır
-- Kutucukların üstünde saat, tarih ve hava; sol üstte ad + sürüm, sağ üstte Kaynak, Arka plan, TV ayarları
+- Kutucukların üstünde saat, tarih ve hava; sol üstte ad + sürüm, sağ üstte Kaynak, Arka plan, Ayarlar
 
 ## Özellikler
 - **+ Uygulama Ekle** kutucuğu: sağdan açılan listede OK ile ekle veya çıkar
@@ -25,8 +25,8 @@ Mehmet Karadeniz, 2026-2027
   Şarkı adı ve kapak için kartın kapağında OK'a basıp bildirim erişimi verilir. İzin ekranı yoksa:
   `adb shell cmd notification allow_listener com.karadeniz.sadeev/.MedyaErisimi`
 - **Home'da susarsa sürdür:** kutucukta OK'a uzun bas. Açıkken Home'a basınca ana ekran müzik uygulamasının üstünde açılır, uygulama durmaz (YouTube Music'te baştan açık). Home tuşu hizmeti açık olmalı
-- **Radyo:** + kutucuğu > Radyo ekle. Liste [radio-browser.info](https://www.radio-browser.info/) rehberinden gelir. Kutucukta OK çalar veya kapatır, kartta önceki / sonraki ana ekrandaki radyolar arasında geçer. Yayınların çoğu `http` olduğu için şifresiz bağlantıya izin verilir
-- **Boşta ekranı:** kumandaya dokunulmazsa (3 dakika) yalnız duvar kâğıdı, saat, hava ve çalan şarkı kalır. Süre Arka plan şeridinden değişir
+- **Radyo:** saatin sağında tek, küçük bir düğme. OK çalar ve kart olarak büyür, kapatınca yeniden küçülür. Uzun basınca ya da karttaki Değiştir ile radyo seçilir. Liste [radio-browser.info](https://www.radio-browser.info/) rehberinden gelir. Yayınların bir kısmı `http` olduğu için şifresiz bağlantıya izin verilir
+- **Boşta ekranı:** kumandaya dokunulmazsa (3 dakika) yalnız duvar kâğıdı, saat, hava ve çalan şarkı kalır. Süre sağ üstteki Ayarlar'dan değişir
 - **Hava durumu:** Akşehir, yarım saatte bir. Üstünde OK'a basınca saatlik ve 5 günlük tahmin açılır. Veri: [Open-Meteo](https://open-meteo.com/) (CC BY 4.0)
 - **Uygulama kilidi:** kutucukta OK'a uzun bas > PIN ile kilitle. Uygulama bu ekrandan yalnızca 4 haneli PIN'le açılır.
   PIN unutulursa uygulamanın verileri TV ayarlarından silinir (kutucuk seçimleri ve yüklenen fotoğraflar da gider)

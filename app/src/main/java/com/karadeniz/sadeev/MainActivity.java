@@ -167,6 +167,19 @@ public class MainActivity extends Activity {
     private ImageView mediaPlayIcon;
     private View mediaBar;
     private TextView mediaCoverName;
+    private ImageView mediaPrevIcon;
+    private ImageView mediaNextIcon;
+    private TextView mediaPrevName;
+    private TextView mediaNextName;
+    private View mediaPlayKey;
+    /** Kartta radyo varken yan tuşlar Kapat ve Değiştir olur. */
+    private boolean radioOnCard;
+    private LinearLayout radioPill;
+    private ImageView radioLogo;
+    private TextView radioName;
+    private TextView radioState;
+    private ImageView radioPlay;
+    private String radioShown = "";
     private TextView mediaPlayName;
     private TextView mediaAt;
     private TextView mediaLength;
@@ -227,6 +240,7 @@ public class MainActivity extends Activity {
             boolean day = !prefs.getBoolean("night", true) && prefs.getString(KEY_WALL, "").isEmpty();
             prefs.edit().remove("night").putString(KEY_WALL, day ? "gunduz" : prefs.getString(KEY_WALL, "")).apply();
         }
+        moveOldRadios();
         locks = new Kilit(prefs);
         weather = new HavaDurumu(this::showWeather);
         media = new Calan(this, this::showMedia);
@@ -258,6 +272,7 @@ public class MainActivity extends Activity {
         updater.bak();
         // Arka plan, müzik üstünde açılan ekrandan değiştirilmiş olabilir
         applyWallpaper();
+        showRadioPill(mediaCard.getVisibility() != View.VISIBLE);
         media.basla(inBackground(this, lastLaunched) ? lastLaunched : null);
         handler.removeCallbacks(clockTick);
         handler.post(clockTick);
@@ -425,11 +440,11 @@ public class MainActivity extends Activity {
                         showWallpaperPicker();
                     }
                 }));
-        headerPill.addView(roundButton(new ImageView(this), R.drawable.ios_ayar, "TV ayarları",
+        headerPill.addView(roundButton(new ImageView(this), R.drawable.ios_ayar, "Ayarlar",
                 new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
-                        openSettings();
+                        showSettings();
                     }
                 }));
 
@@ -460,6 +475,7 @@ public class MainActivity extends Activity {
         time.setClipChildren(false);
         time.setClipToPadding(false);
         time.addView(mediaView());
+        time.addView(radioPill());
 
         // Güncelleme hazır olunca sürüm yazısının yanında çıkan düğme
         updateChip = new LinearLayout(this);
@@ -746,6 +762,7 @@ public class MainActivity extends Activity {
         if (h == null && weatherBox.hasFocus()) focusFirstTile();
         weatherBox.setVisibility(h == null ? View.GONE : View.VISIBLE);
         mediaCover.setNextFocusLeftId(h == null ? mediaCover.getId() : weatherBox.getId());
+        radioPill.setNextFocusLeftId(h == null ? radioPill.getId() : weatherBox.getId());
         if (h == null) return;
         weatherIcon.setImageResource(h.simge);
         weatherText.setText("Akşehir " + h.derece + "°, " + h.durum.toLowerCase(TR)
@@ -992,9 +1009,25 @@ public class MainActivity extends Activity {
         if (p.kapak != null) idleArt.setImageBitmap(p.kapak);
     }
 
+    /** Sağ üstteki ayar düğmesi: önce TV'nin ayarları, altında launcher'ınkiler */
+    private void showSettings() {
+        LinearLayout list = openPanel("Ayarlar", "Karadeniz Launcher " + versionName());
+        list.addView(panelRow(getDrawable(R.drawable.ios_ayar), true, "TV ayarları", () -> {
+            closePanel();
+            openSettings();
+        }));
+        list.addView(panelRow(getDrawable(R.drawable.ios_saat), true,
+                "Boşta ekranı: " + minutes(prefs.getInt(KEY_IDLE_MIN, IDLE_DEFAULT)), this::showIdleSettings));
+        list.addView(panelRow(getDrawable(R.drawable.ios_resim), true, "Arka plan", this::showWallpaperPicker));
+        Radyolar.Istasyon radio = Radyolar.secili(prefs);
+        list.addView(panelRow(getDrawable(R.drawable.ios_radyo), true,
+                "Radyo: " + (radio == null ? "seçilmedi" : radio.ad), () -> showRadioPicker("")));
+        list.getChildAt(0).requestFocus();
+    }
+
     private void showIdleSettings() {
         LinearLayout list = openPanel("Boşta ekranı", "Kumandaya dokunulmayınca yalnız saat, hava ve çalan şarkı kalır.");
-        panelBack = this::showWallpaperPicker;
+        panelBack = this::showSettings;
         list.addView(panelRow(getDrawable(R.drawable.ios_cal), true, "Şimdi göster", () -> {
             closePanel();
             startIdle();
@@ -1098,9 +1131,19 @@ public class MainActivity extends Activity {
         keys.setClipChildren(false);
         mediaPlayIcon = new ImageView(this);
         mediaPlayName = keyName("Duraklat");
-        addMediaKey(keys, new ImageView(this), R.drawable.ios_onceki, keyName("Önceki"), false, v -> media.onceki());
-        addMediaKey(keys, mediaPlayIcon, R.drawable.ios_duraklat, mediaPlayName, true, v -> media.calDuraklat());
-        View next = addMediaKey(keys, new ImageView(this), R.drawable.ios_sonraki, keyName("Sonraki"), false, v -> media.sonraki());
+        mediaPrevIcon = new ImageView(this);
+        mediaPrevName = keyName("Önceki");
+        mediaNextIcon = new ImageView(this);
+        mediaNextName = keyName("Sonraki");
+        addMediaKey(keys, mediaPrevIcon, R.drawable.ios_onceki, mediaPrevName, false, v -> {
+            if (radioOnCard) stopRadio();
+            else media.onceki();
+        });
+        mediaPlayKey = addMediaKey(keys, mediaPlayIcon, R.drawable.ios_duraklat, mediaPlayName, true, v -> media.calDuraklat());
+        View next = addMediaKey(keys, mediaNextIcon, R.drawable.ios_sonraki, mediaNextName, false, v -> {
+            if (radioOnCard) showRadioPicker("");
+            else media.sonraki();
+        });
         // Kartın ucunda sağ tuşu üst şeride atlamasın
         next.setId(View.generateViewId());
         next.setNextFocusRightId(next.getId());
@@ -1172,12 +1215,16 @@ public class MainActivity extends Activity {
 
     private void showMedia(Calan.Parca p) {
         mediaNow = p;
-        markRadios();
         if (p == null) {
             updateIdle();
-            if (mediaCard.getVisibility() == View.GONE) return;
+            if (mediaCard.getVisibility() == View.GONE) {
+                refreshRadioPill();
+                return;
+            }
             // Odak görünmez olacak düğmede kalmasın
-            if (mediaCard.hasFocus()) focusFirstTile();
+            boolean focus = mediaCard.hasFocus();
+            showRadioPill(true);
+            if (focus) radioPill.requestFocus();
             mediaCard.setVisibility(View.GONE);
             mediaArtKey = null;
             return;
@@ -1188,6 +1235,13 @@ public class MainActivity extends Activity {
         setIfNew(mediaArtist, !known ? (p.izinVar ? "Şarkı adı bildirilmedi" : "Şarkı adı için nota simgesinde OK'a bas") : p.sanatci != null ? p.sanatci : app);
         mediaCover.setContentDescription(getPackageName().equals(p.paket) ? "Radyoyu kapat" : known ? app + " uygulamasını aç" : p.izinVar ? "Çalan müzik" : "Şarkı adını ve kapağını göster");
         boolean radio = getPackageName().equals(p.paket);
+        if (radio != radioOnCard) {
+            radioOnCard = radio;
+            mediaPrevIcon.setImageResource(radio ? R.drawable.ios_kapat : R.drawable.ios_onceki);
+            mediaPrevName.setText(radio ? "Kapat" : "Önceki");
+            mediaNextIcon.setImageResource(radio ? R.drawable.ios_radyo : R.drawable.ios_sonraki);
+            mediaNextName.setText(radio ? "Değiştir" : "Sonraki");
+        }
         setIfNew(mediaCoverName, radio ? "Radyoyu kapat" : known ? "Uygulamayı aç" : p.izinVar ? "Çalan müzik" : "Şarkı adını göster");
         setIfNew(mediaPlayName, p.caliyor ? "Duraklat" : "Oynat");
         mediaPlayIcon.setImageResource(p.caliyor ? R.drawable.ios_duraklat : R.drawable.ios_cal);
@@ -1208,10 +1262,17 @@ public class MainActivity extends Activity {
         }
         updateIdle();
         if (mediaCard.getVisibility() == View.VISIBLE) return;
+        // Kart, küçük radyo düğmesinin yerinden büyüyerek açılır
+        boolean focus = radioPill.hasFocus();
         mediaCard.setVisibility(View.VISIBLE);
+        if (focus) mediaPlayKey.requestFocus();
+        showRadioPill(false);
+        mediaCard.setPivotX(dp(CARD_W));
+        mediaCard.setPivotY(dp(CARD_H) / 2f);
         mediaCard.setAlpha(0f);
-        mediaCard.setTranslationX(dp(24));
-        mediaCard.animate().alpha(1f).translationX(0).setDuration(260).start();
+        mediaCard.setScaleX(0.55f);
+        mediaCard.setScaleY(0.4f);
+        mediaCard.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(260).start();
     }
 
     /** Kartın zemini kapağın bulanık hâlidir; kapak yoksa rengi arka plandan gelir. */
@@ -1289,7 +1350,7 @@ public class MainActivity extends Activity {
         if (pkg == null) {
             if (!mediaNow.izinVar) showMediaAccess();
         } else if (pkg.equals(getPackageName())) {
-            RadyoCalar.kapat(this);
+            stopRadio();
         }
         else if (locks.kilitli(pkg)) askPin(labelOf(pkg), () -> launch(pkg));
         else launch(pkg);
@@ -1492,10 +1553,9 @@ public class MainActivity extends Activity {
         for (int i = 0; i < row.length; i++) {
             row[i].removeAllViews();
             if (i == 1 && !two) continue;
-            for (String pkg : cleanFavorites(i)) row[i].addView(isRadio(pkg) ? radioTile(pkg) : appTile(pkg));
+            for (String pkg : cleanFavorites(i)) row[i].addView(appTile(pkg));
             row[i].addView(addTile(i));
         }
-        markRadios();
     }
 
     private void buildRow(boolean requestFocus) {
@@ -1671,84 +1731,129 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------------ radyo
 
-    private static boolean isRadio(String id) {
-        return id.startsWith(Radyolar.EK);
-    }
-
-    private View radioTile(final String id) {
-        final String label = labelOf(id);
-        FrameLayout tile = baseTile(id, label, false);
-        Bitmap logo = Radyolar.logo(this, id);
-        int c = iconColor(id, logo == null ? null : new BitmapDrawable(getResources(), logo));
-        // Logosu olmayan radyolar birbirinden ayrılsın
-        if (logo == null) c = Color.HSVToColor(new float[]{(id.hashCode() & 0x7fffffff) % 360, 0.5f, 0.36f});
-        tile.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{lighter(c), c}));
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setGravity(Gravity.CENTER);
-        ImageView img = logo == null ? tinted(R.drawable.ios_radyo) : new ImageView(this);
-        if (logo != null) {
-            img.setImageBitmap(logo);
-            img.setOutlineProvider(rounded(dp(8)));
-            img.setClipToOutline(true);
+    /** 3.9'da uygulamaların arasına eklenen radyolar satırlardan kalkar, ilki sabit radyo olur. */
+    private void moveOldRadios() {
+        String first = null;
+        for (int i = 0; i < KEY_FAVS.length; i++) {
+            List<String> keep = new ArrayList<>();
+            List<String> all = getFavorites(i);
+            for (String id : all) {
+                if (!id.startsWith(Radyolar.EK)) keep.add(id);
+                else if (first == null) first = id;
+            }
+            if (keep.size() != all.size()) saveFavorites(i, keep);
         }
-        box.addView(img, new LinearLayout.LayoutParams(dp(44), dp(44)));
-        TextView t = panelText(label, 13, true);
-        t.setSingleLine(true);
-        t.setEllipsize(TextUtils.TruncateAt.END);
-        t.setGravity(Gravity.CENTER);
-        t.setPadding(dp(8), dp(4), dp(8), 0);
-        box.addView(t);
-        tile.addView(box, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        ImageView live = tinted(R.drawable.ios_duraklat);
-        live.setTag("caliyor");
-        live.setPadding(dp(6), dp(6), dp(6), dp(6));
-        live.setBackground(roundRect(Color.argb(190, 15, 27, 46), 0, dp(14)));
-        live.setVisibility(View.GONE);
-        FrameLayout.LayoutParams llp = new FrameLayout.LayoutParams(dp(28), dp(28), Gravity.TOP | Gravity.END);
-        llp.setMargins(0, dp(8), dp(8), 0);
-        tile.addView(live, llp);
-
-        tile.setOnClickListener(v -> toggleRadio(id));
-        tile.setOnLongClickListener(v -> {
-            showTileMenu(id);
-            return true;
-        });
-        tile.setOnKeyListener((v, keyCode, event) -> {
-            if (keyCode != KeyEvent.KEYCODE_MENU || event.getAction() != KeyEvent.ACTION_UP) return false;
-            showTileMenu(id);
-            return true;
-        });
-        return cell(tile);
+        if (first != null) Radyolar.eskidenAl(this, prefs, first);
     }
 
-    private void toggleRadio(String id) {
-        if (id.equals(RadyoCalar.acik) && RadyoCalar.caliyor) {
-            RadyoCalar.kapat(this);
+    /** Saatin sağında duran küçük radyo. Çalmaya başlayınca yerini büyük karta bırakır. */
+    private View radioPill() {
+        radioPill = new LinearLayout(this);
+        radioPill.setId(View.generateViewId());
+        radioPill.setGravity(Gravity.CENTER_VERTICAL);
+        radioPill.setPadding(dp(9), dp(9), dp(14), dp(9));
+        radioPill.setFocusable(true);
+        radioPill.setClickable(true);
+        radioPill.setNextFocusRightId(radioPill.getId());
+        radioLogo = new ImageView(this);
+        radioLogo.setOutlineProvider(rounded(dp(9)));
+        radioLogo.setClipToOutline(true);
+        radioPill.addView(radioLogo, new LinearLayout.LayoutParams(dp(38), dp(38)));
+        LinearLayout words = new LinearLayout(this);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.setPadding(dp(11), 0, dp(14), 0);
+        radioName = panelText("", 15, true);
+        radioName.setSingleLine(true);
+        radioName.setEllipsize(TextUtils.TruncateAt.END);
+        radioName.setMaxWidth(dp(150));
+        radioState = panelText("", 12, false);
+        radioState.setSingleLine(true);
+        radioState.setAlpha(0.8f);
+        words.addView(radioName, wrap());
+        words.addView(radioState, wrap());
+        radioPill.addView(words);
+        radioPlay = new ImageView(this);
+        radioPill.addView(radioPlay, new LinearLayout.LayoutParams(dp(20), dp(20)));
+        radioPill.setOnClickListener(v -> playRadio());
+        radioPill.setOnLongClickListener(v -> {
+            showRadioPicker("");
+            return true;
+        });
+        radioPill.setOnFocusChangeListener((v, on) -> paintRadioPill());
+        LinearLayout.LayoutParams lp = wrap();
+        lp.leftMargin = dp(20);
+        radioPill.setLayoutParams(lp);
+        refreshRadioPill();
+        return radioPill;
+    }
+
+    private void paintRadioPill() {
+        boolean on = radioPill.hasFocus();
+        int ink = on ? INK : Color.WHITE;
+        GradientDrawable back = roundRect(on ? Color.WHITE : (panelColor & 0xFFFFFF) | 0xB3000000, 0, dp(18));
+        if (!on) back.setStroke(dp(1), Color.argb(46, 255, 255, 255));
+        radioPill.setBackground(back);
+        radioName.setTextColor(ink);
+        radioState.setTextColor(ink);
+        radioPlay.setColorFilter(ink, PorterDuff.Mode.SRC_IN);
+        // Logo yoksa simge yazının renginde olur
+        if (radioLogo.getTag() != null) radioLogo.setColorFilter(ink, PorterDuff.Mode.SRC_IN);
+        else radioLogo.clearColorFilter();
+    }
+
+    private void refreshRadioPill() {
+        Radyolar.Istasyon r = Radyolar.secili(prefs);
+        boolean waiting = RadyoCalar.durum == RadyoCalar.Durum.BAGLANIYOR;
+        Bitmap logo = r == null ? null : Radyolar.logo(this, r.id);
+        String key = (r == null ? "" : r.id) + waiting + (logo != null) + panelColor;
+        if (key.equals(radioShown)) return;
+        radioShown = key;
+        radioName.setText(r == null ? "Radyo" : r.ad);
+        radioState.setText(r == null ? "Seçmek için OK" : waiting ? "Bağlanıyor" : "Radyo");
+        radioPlay.setImageResource(r == null ? R.drawable.ios_arti : R.drawable.ios_cal);
+        int pad = logo == null ? dp(7) : 0;
+        radioLogo.setPadding(pad, pad, pad, pad);
+        radioLogo.setTag(logo == null ? "simge" : null);
+        if (logo == null) radioLogo.setImageResource(R.drawable.ios_radyo);
+        else radioLogo.setImageBitmap(logo);
+        radioPill.setContentDescription(r == null ? "Radyo seç" : r.ad + " radyosunu çal");
+        paintRadioPill();
+    }
+
+    private void showRadioPill(boolean show) {
+        refreshRadioPill();
+        radioPill.setVisibility(show ? View.VISIBLE : View.GONE);
+    }
+
+    private void playRadio() {
+        Radyolar.Istasyon r = Radyolar.secili(prefs);
+        if (r == null) {
+            showRadioPicker("");
             return;
         }
+        startRadio(r);
+        refreshRadioPill();
+    }
+
+    private void startRadio(Radyolar.Istasyon r) {
         // Home'a basılınca önceki müzik uygulaması sürdürülmeye çalışılmasın
         lastLaunched = null;
-        RadyoCalar.cal(this, id);
+        RadyoCalar.cal(this, r);
+        media.yenile();
     }
 
-    /** Çalan radyonun kutucuğunda duraklatma işareti görünür. */
-    private void markRadios() {
-        for (String id : radyoSirasi(prefs)) {
-            View tile = findTile(id);
-            View live = tile == null ? null : tile.findViewWithTag("caliyor");
-            if (live != null) live.setVisibility(id.equals(RadyoCalar.acik) && RadyoCalar.caliyor ? View.VISIBLE : View.GONE);
-        }
+    private void stopRadio() {
+        RadyoCalar.kapat(this);
+        media.yenile();
     }
 
-    /** Radyo rehberi: en çok dinlenenler üstte. OK ile ana ekrana eklenir veya çıkarılır. */
-    private void showRadioPicker(final int target, final String query) {
-        final LinearLayout list = openPanel(query.isEmpty() ? "Radyolar" : "Radyo: " + query,
-                "OK ile ekle veya çıkar. Ana ekranda OK ile çalar.");
+    /** Radyo rehberi: en çok dinlenenler üstte. OK dinletir; çalan radyo ana ekrandaki radyo olur. */
+    private void showRadioPicker(final String query) {
+        final LinearLayout list = openPanel(query.isEmpty() ? "Radyo seç" : "Radyo: " + query,
+                "OK ile dinle. Çalan radyo ana ekranda kalır, bitince Geri'ye bas.");
         final View mine = panel;
-        panelBack = query.isEmpty() ? () -> showAppPicker(target) : () -> showRadioPicker(target, "");
-        list.addView(panelRow(getDrawable(R.drawable.ios_ara), true, "Radyo ara", () -> askRadioName(target)));
+        if (!query.isEmpty()) panelBack = () -> showRadioPicker("");
+        list.addView(panelRow(getDrawable(R.drawable.ios_ara), true, "Radyo ara", this::askRadioName));
         final TextView state = panelText("Liste alınıyor", 14, false);
         state.setPadding(dp(12), dp(8), dp(12), dp(8));
         list.addView(state);
@@ -1768,41 +1873,42 @@ public class MainActivity extends Activity {
                     return;
                 }
                 list.removeView(state);
-                for (Radyolar.Istasyon r : result) list.addView(radioRow(r, target));
+                Map<String, TextView> states = new HashMap<>();
+                for (Radyolar.Istasyon r : result) list.addView(radioRow(r, states));
                 if (list.getChildAt(0).hasFocus()) list.getChildAt(1).requestFocus();
+                watchRadio(mine, states);
             });
         }, "radyo-listesi").start();
     }
 
-    private View radioRow(final Radyolar.Istasyon r, final int target) {
-        final ImageView mark = mark(rowOf(r.id) >= 0);
-        LinearLayout v = panelRow(getDrawable(R.drawable.ios_radyo), true, r.ad, () -> {
-            boolean add = rowOf(r.id) < 0;
-            if (add) {
-                Radyolar.kaydet(prefs, r);
-                putInRow(r.id, target);
-                new Thread(() -> {
-                    if (Radyolar.logoIndir(this, r)) handler.post(this::refreshTiles);
-                }, "radyo-logo").start();
-            } else {
-                removeRadio(r.id);
-            }
-            mark.setVisibility(add ? View.VISIBLE : View.INVISIBLE);
-        });
-        v.addView(mark, new LinearLayout.LayoutParams(dp(18), dp(18)));
+    private View radioRow(final Radyolar.Istasyon r, Map<String, TextView> states) {
+        LinearLayout v = panelRow(getDrawable(R.drawable.ios_radyo), true, r.ad, () -> startRadio(r));
+        TextView state = panelText("", 12, true);
+        state.setTag("where");
+        v.addView(state);
+        states.put(r.id, state);
         return v;
     }
 
-    private void removeRadio(String id) {
-        if (id.equals(RadyoCalar.acik)) RadyoCalar.kapat(this);
-        putInRow(id, -1);
-        Radyolar.sil(this, prefs, id);
-        iconColors.remove(id);
+    /** Liste açıkken denenen radyonun durumu satırında yazar; çalmayanlar işaretli kalır. */
+    private void watchRadio(final View mine, final Map<String, TextView> states) {
+        if (panel != mine) return;
+        RadyoCalar.Durum now = RadyoCalar.durum;
+        for (Map.Entry<String, TextView> e : states.entrySet()) {
+            TextView t = e.getValue();
+            if (!e.getKey().equals(RadyoCalar.sonId)) {
+                if (!"Çalmıyor".contentEquals(t.getText())) setIfNew(t, "");
+                continue;
+            }
+            setIfNew(t, now == RadyoCalar.Durum.BAGLANIYOR ? "Bağlanıyor" : now == RadyoCalar.Durum.CALIYOR ? "Çalıyor"
+                    : now == RadyoCalar.Durum.CALMADI ? "Çalmıyor" : "");
+        }
+        handler.postDelayed(() -> watchRadio(mine, states), 400);
     }
 
-    private void askRadioName(final int target) {
+    private void askRadioName() {
         LinearLayout list = openPanel("Radyo ara", "Adını yaz, klavyede Ara'ya bas.");
-        panelBack = () -> showRadioPicker(target, "");
+        panelBack = () -> showRadioPicker("");
         final EditText input = new EditText(this);
         input.setSingleLine(true);
         input.setTextSize(16);
@@ -1815,7 +1921,7 @@ public class MainActivity extends Activity {
         final Action search = () -> {
             String q = input.getText().toString().trim();
             ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(input.getWindowToken(), 0);
-            if (!q.isEmpty()) showRadioPicker(target, q);
+            if (!q.isEmpty()) showRadioPicker(q);
         };
         input.setOnEditorActionListener((v, id, e) -> {
             if (e != null && e.getAction() != KeyEvent.ACTION_DOWN) return true;
@@ -2033,8 +2139,9 @@ public class MainActivity extends Activity {
         headerPill.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
         View back = panelReturn == null ? null
                 : panelReturn.getTag() != null ? findTile(panelReturn.getTag())
+                : panelReturn == radioPill || inside(panelReturn, mediaCard)
+                ? (mediaCard.getVisibility() != View.VISIBLE ? radioPill : inside(panelReturn, mediaCard) ? panelReturn : mediaPlayKey)
                 : panelReturn == weatherBox && weatherNow != null ? panelReturn
-                : panelReturn == mediaCover && mediaCard.getVisibility() == View.VISIBLE ? panelReturn
                 : panelReturn.getParent() == headerPill ? panelReturn : null;
         if (back == null || !back.requestFocus()) focusFirstTile();
         root.removeView(panel);
@@ -2042,6 +2149,11 @@ public class MainActivity extends Activity {
         panelReturn = null;
         versionButton.setFocusable(true);
         updateChip.setFocusable(true);
+    }
+
+    private static boolean inside(View v, View parent) {
+        for (Object p = v; p instanceof View; p = ((View) p).getParent()) if (p == parent) return true;
+        return false;
     }
 
     private TextView panelText(String s, int sp, boolean bold) {
@@ -2105,7 +2217,6 @@ public class MainActivity extends Activity {
             setSecondRow(!two);
             showAppPicker(two ? 0 : 1);
         }));
-        list.addView(panelRow(getDrawable(R.drawable.ios_radyo), true, "Radyo ekle", () -> showRadioPicker(target, "")));
         List<String> favs = getFavorites(target);
         List<String> other = getFavorites(1 - target);
         for (Map.Entry<String, String> e : allApps().entrySet()) {
@@ -2133,7 +2244,7 @@ public class MainActivity extends Activity {
             mark.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
             list.addView(r);
         }
-        list.getChildAt(Math.min(2, list.getChildCount() - 1)).requestFocus();
+        list.getChildAt(Math.min(1, list.getChildCount() - 1)).requestFocus();
     }
 
     /** Seçili arka planın bulunduğu listeyle açılır. */
@@ -2182,7 +2293,6 @@ public class MainActivity extends Activity {
             tabs.addView(done);
         } else {
             if (uploads) tabs.addView(chip("Gelen dosyaları al: " + (inboxOn() ? "Açık" : "Kapalı"), false, this::toggleInbox));
-            else tabs.addView(chip("Boşta ekranı: " + minutes(prefs.getInt(KEY_IDLE_MIN, IDLE_DEFAULT)), false, this::showIdleSettings));
             tabs.addView(send);
             tabs.addView(chip("Sırayla değiştir: " + minutes(prefs.getInt(KEY_SLIDE_MIN, 0)), false, this::showSlide));
         }
@@ -2673,9 +2783,7 @@ public class MainActivity extends Activity {
     }
 
     private void showTileMenu(final String pkg) {
-        final boolean radio = isRadio(pkg);
-        LinearLayout list = openPanel(labelOf(pkg), radio ? "Kutucuğun yerini değiştir veya kaldır."
-                : "Kutucuğun yerini değiştir, kilitle veya kaldır.");
+        LinearLayout list = openPanel(labelOf(pkg), "Kutucuğun yerini değiştir, kilitle veya kaldır.");
         list.addView(panelRow(getDrawable(R.drawable.ios_solok), true, "Sola taşı", new Action() {
             @Override
             public void run() { moveTile(pkg, -1); }
@@ -2691,12 +2799,11 @@ public class MainActivity extends Activity {
                 closePanel();
             }));
         }
-        if (!radio) addAppRows(list, pkg);
+        addAppRows(list, pkg);
         list.addView(panelRow(getDrawable(R.drawable.ios_cop), true, "Ana ekrandan kaldır", new Action() {
             @Override
             public void run() {
-                if (radio) removeRadio(pkg);
-                else putInRow(pkg, -1);
+                putInRow(pkg, -1);
                 closePanel();
             }
         }));
@@ -2840,15 +2947,6 @@ public class MainActivity extends Activity {
         prefs.edit().putBoolean(KEY_INIT, true).apply();
     }
 
-    /** Ana ekrandaki radyolar, göründükleri sırayla */
-    static List<String> radyoSirasi(SharedPreferences p) {
-        List<String> l = new ArrayList<>();
-        for (String key : KEY_FAVS) {
-            for (String id : p.getString(key, "").split(",")) if (isRadio(id)) l.add(id);
-        }
-        return l;
-    }
-
     private List<String> getFavorites(int r) {
         List<String> out = new ArrayList<>();
         String raw = prefs.getString(KEY_FAVS[r], "");
@@ -2862,7 +2960,7 @@ public class MainActivity extends Activity {
         List<String> favs = getFavorites(r);
         List<String> ok = new ArrayList<>();
         for (String p : favs) {
-            if (isRadio(p) ? Radyolar.bul(prefs, p) != null : launchIntent(p) != null) ok.add(p);
+            if (launchIntent(p) != null) ok.add(p);
         }
         if (ok.size() != favs.size()) saveFavorites(r, ok);
         return ok;
@@ -2882,10 +2980,6 @@ public class MainActivity extends Activity {
     }
 
     private String labelOf(String pkg) {
-        if (isRadio(pkg)) {
-            Radyolar.Istasyon radio = Radyolar.bul(prefs, pkg);
-            return radio == null ? "Radyo" : radio.ad;
-        }
         try {
             return pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString();
         } catch (PackageManager.NameNotFoundException e) {

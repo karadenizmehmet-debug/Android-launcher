@@ -119,7 +119,24 @@ final class Calan {
         return l;
     }
 
+    /** Kart hemen güncellensin; radyo açılıp kapanınca çağrılır. */
+    void yenile() {
+        koruma = 0;
+        sonPaket = null;
+        surdur = null;
+        secili = null;
+        hemenBak();
+    }
+
     private void bak() {
+        MediaController radyo = RadyoCalar.denetim(c);
+        if (radyo != null && (caliyor(radyo) || duraklatilmis(radyo))) {
+            secili = radyo;
+            koruma = 0;
+            dinleyici.degisti(oku(radyo));
+            return;
+        }
+        if (secili != null && secili.getPackageName().equals(c.getPackageName())) secili = null;
         List<MediaController> acik;
         try {
             acik = oturumlar.getActiveSessions(new ComponentName(c, MedyaErisimi.class));

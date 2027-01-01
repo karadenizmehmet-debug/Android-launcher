@@ -12,7 +12,7 @@ android {
         targetSdk 34
         // CI her derlemede artırır; uygulama yeni sürümü bu koddan anlar
         versionCode((System.getenv('SURUM_KODU') ?: '1000').toInteger())
-        versionName '3.9'
+        versionName '4.0'
     }
 
     signingConfigs {
@@ -39,6 +39,9 @@ android {
 }
 
 dependencies {
+    // Radyo: yönlendirmeleri, HLS yayınlarını ve şarkı adını sistemin oynatıcısından iyi işler
+    implementation 'androidx.media3:media3-exoplayer:1.4.1'
+    implementation 'androidx.media3:media3-exoplayer-hls:1.4.1'
     // Telefondan gönderme panelindeki QR kod
     implementation 'com.google.zxing:core:3.5.3'
 }
