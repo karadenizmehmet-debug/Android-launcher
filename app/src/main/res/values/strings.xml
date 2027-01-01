@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Karadeniz Launcher</string>
-    <string name="home_tusu">Karadeniz Launcher: Home tuşu</string>
-    <string name="home_tusu_aciklama">Home tuşuna basınca Google ana ekranı yerine Karadeniz Launcher açılır. Yalnızca Home tuşu işlenir, ekran içeriği okunmaz. Kapatınca Home tuşu eski hâline döner.</string>
+    <string name="app_name">K Launcher</string>
+    <string name="home_tusu">K Launcher: Home tuşu</string>
+    <string name="home_tusu_aciklama">Home tuşuna basınca Google ana ekranı yerine K Launcher açılır. Yalnızca Home tuşu işlenir, ekran içeriği okunmaz. Kapatınca Home tuşu eski hâline döner.</string>
 </resources>

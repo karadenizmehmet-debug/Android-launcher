@@ -1,5 +1,5 @@
 /*
- * Karadeniz Launcher — arka planda çalan müzik
+ * K Launcher — arka planda çalan müzik
  * Mehmet Karadeniz, 2026-2027
  */
 package com.karadeniz.sadeev;

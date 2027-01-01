@@ -1,4 +1,4 @@
-# Karadeniz Launcher v4.0
+# K Launcher v4.0
 
 Philips Android TV için sade ana ekran (launcher). TV kumandasıyla yönetilir.
 
@@ -7,7 +7,10 @@ Mehmet Karadeniz, 2026-2027
 ## Görünüm
 - Tam ekran duvar kâğıdı
 - Altta tek sıra uygulama kutucuğu (16:9 banner), odaklanınca büyür ve beyaz çerçeve alır
-- Kutucukların üstünde saat, tarih ve hava; sol üstte ad + sürüm, sağ üstte Kaynak, Arka plan, Ayarlar
+- Sol üstte ad + sürüm, hemen altında saat, tarih ve hava; sağ üstte Kaynak, Arka plan, Ayarlar
+
+- Kutucuk boyutu ve saydamlığı Ayarlar'dan değişir
+- Saat yazısı: [Urbanist](https://github.com/coreyhu/Urbanist) (SIL OFL)
 
 ## Özellikler
 - **+ Uygulama Ekle** kutucuğu: sağdan açılan listede OK ile ekle veya çıkar
@@ -59,10 +62,10 @@ APK: Releases > **latest** > `SadeEv.apk`
 4. Kur, aç.
 
 ## Varsayılan ana ekran yapma
-- Kurduktan sonra kumandada **Home** tuşuna bas. Seçim penceresi çıkarsa "Karadeniz Launcher" > **Her zaman**.
+- Kurduktan sonra kumandada **Home** tuşuna bas. Seçim penceresi çıkarsa "K Launcher" > **Her zaman**.
 - Pencere çıkmazsa: Ayarlar > Uygulamalar > Varsayılan uygulamalar > Ana ekran uygulaması.
 - Pencere de menü de yoksa (Philips 2021/22 UHD böyle): TV Ayarları > Cihaz Tercihleri > **Erişilebilirlik** >
-  **Karadeniz Launcher: Home tuşu** > Aç. Geri almak için aynı yerden kapat.
+  **K Launcher: Home tuşu** > Aç. Geri almak için aynı yerden kapat.
 - Google ana ekranı `priority=2` ile kayıtlı olduğundan `set-home-activity` komutu `Success` dese de bu modelde etkisizdir.
 - Projectivy gibi Home'u üstlenen başka bir uygulama varsa onun erişilebilirlik hizmetini kapat.
 

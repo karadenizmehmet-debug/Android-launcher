@@ -1,5 +1,5 @@
 /*
- * Karadeniz Launcher — PIN ile kilitlenen uygulamalar
+ * K Launcher — PIN ile kilitlenen uygulamalar
  * Mehmet Karadeniz, 2026-2027
  */
 package com.karadeniz.sadeev;

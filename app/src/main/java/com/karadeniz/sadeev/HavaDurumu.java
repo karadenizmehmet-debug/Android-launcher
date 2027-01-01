@@ -1,5 +1,5 @@
 /*
- * Karadeniz Launcher — Akşehir hava durumu (Open-Meteo, CC BY 4.0)
+ * K Launcher — Akşehir hava durumu (Open-Meteo, CC BY 4.0)
  * Mehmet Karadeniz, 2026-2027
  */
 package com.karadeniz.sadeev;

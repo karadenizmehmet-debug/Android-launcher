@@ -1,5 +1,5 @@
 /*
- * Karadeniz Launcher — çalan şarkıyı görme izni
+ * K Launcher — çalan şarkıyı görme izni
  * Mehmet Karadeniz, 2026-2027
  */
 package com.karadeniz.sadeev;

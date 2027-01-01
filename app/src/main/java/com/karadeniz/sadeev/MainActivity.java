@@ -1,5 +1,5 @@
 /*
- * Karadeniz Launcher — Android TV için sade ana ekran (launcher)
+ * K Launcher — Android TV için sade ana ekran (launcher)
  * Mehmet Karadeniz, 2026-2027
  */
 package com.karadeniz.sadeev;
@@ -38,7 +38,11 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.TextPaint;
 import android.text.TextUtils;
+import android.text.style.MetricAffectingSpan;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -102,9 +106,14 @@ public class MainActivity extends Activity {
 
     // Kutucuk boyutu (16:9, TV banner oranı)
     private static final int PANEL_W = 300;
-    private static final int TILE_H = 99;
-    /** İki satır varken ekrana sığsın diye biraz küçülür. */
+    private static final String KEY_TILE_SIZE = "kutucuk_boyu";
+    private static final int[] TILE_H = {72, 86, 99};
+    private static final String[] TILE_SIZE = {"Küçük", "Orta", "Büyük"};
+    /** İki satır varken ekrana sığan en büyük boy */
     private static final int TILE_H_TWO = 86;
+    private static final String KEY_TILE_ALPHA = "kutucuk_saydam";
+    private static final float[] TILE_ALPHA = {1f, 0.86f, 0.7f};
+    private static final String[] TILE_CLEAR = {"Kapalı", "Az", "Çok"};
     private static final int TILE_RADIUS = 14;
     private static final int CARD_W = 384;
     private static final int CARD_H = 144;
@@ -380,16 +389,17 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         // Yazıların altındaki yumuşak karartma: her fotoğrafta okunur kalsınlar
-        root.addView(scrim(GradientDrawable.Orientation.TOP_BOTTOM, 110), new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(120), Gravity.TOP));
-        root.addView(scrim(GradientDrawable.Orientation.BOTTOM_TOP, 205), new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(400), Gravity.BOTTOM));
+        root.addView(scrim(GradientDrawable.Orientation.TOP_BOTTOM, 150), new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(290), Gravity.TOP));
+        root.addView(scrim(GradientDrawable.Orientation.BOTTOM_TOP, 170), new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(270), Gravity.BOTTOM));
 
         // Sol üst: ad + sürüm (sade, küçük)
         brand = new LinearLayout(this);
         brand.setOrientation(LinearLayout.HORIZONTAL);
         brand.setGravity(Gravity.CENTER_VERTICAL);
-        TextView name = shadowText("Karadeniz Launcher", 16, true);
+        TextView name = shadowText("K Launcher", 18, true);
+        name.setTypeface(font("kalin"));
         // Sürüm yazısı düğmedir: OK ile güncelleme hemen denetlenir
         final TextView ver = shadowText("v" + versionName(), 13, false);
         ver.setPadding(dp(9), dp(4), dp(9), dp(4));
@@ -454,18 +464,19 @@ public class MainActivity extends Activity {
         hlp.setMargins(0, dp(18), dp(34), 0);
         root.addView(headerPill, hlp);
 
-        // Uygulamaların hemen üstünde: büyük ince saat, yanında tarih ve hava
+        // Adın hemen altında: büyük saat, tarih ve hava; sağda radyo ya da çalan müzik
         LinearLayout time = new LinearLayout(this);
-        time.setGravity(Gravity.CENTER_VERTICAL);
         time.setPadding(dp(48), 0, dp(48), 0);
-        clockView = shadowText("", 76, false);
+        clockView = shadowText("", 84, false);
         clockView.setIncludeFontPadding(false);
-        time.addView(clockView);
+        // Rakamın sol boşluğu kadar geri çek: saat, adın ve tarihin hizasında başlasın
+        clockView.setTranslationX(-dp(4));
         LinearLayout beside = new LinearLayout(this);
         beside.setOrientation(LinearLayout.VERTICAL);
-        beside.setPadding(dp(24), dp(6), 0, 0);
+        beside.addView(clockView, wrap());
         beside.setClipToPadding(false);
-        dateView = shadowText("", 18, true);
+        dateView = shadowText("", 19, true);
+        dateView.setTypeface(font("orta"));
         beside.addView(dateView, wrap());
         LinearLayout.LayoutParams wlp = wrap();
         // Seçilince beliren zemin taşsın, yazı tarihin hizasında kalsın
@@ -511,11 +522,12 @@ public class MainActivity extends Activity {
         ulp.leftMargin = dp(8);
         brand.addView(updateChip, ulp);
 
-        // Alt: saat, odaklı uygulamanın adı ve tek sıra kutucuk. Çerçeve yok, sıra ekranın kenarına kadar akar.
+        // Üstte saat satırı, altta kutucuklar; arası duvar kâğıdına kalır. Çerçeve yok, sıra ekranın kenarına kadar akar.
         shelf = new LinearLayout(this);
         shelf.setOrientation(LinearLayout.VERTICAL);
         shelf.setClipChildren(false);
         shelf.addView(time);
+        shelf.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
 
         for (int i = 0; i < row.length; i++) {
             rowScroll[i] = new HorizontalScrollView(this);
@@ -537,10 +549,10 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         FrameLayout.LayoutParams rlp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM);
-        rlp.setMargins(0, 0, 0, dp(30));
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        rlp.setMargins(0, dp(70), 0, dp(30));
         root.addView(shelf, rlp);
+        focusedName.bringToFront();
 
         // Telif (çok küçük, sağ alt)
         footer = shadowText("Hava: Open-Meteo.com   © Mehmet Karadeniz, 2026-2027", 11, false);
@@ -743,7 +755,8 @@ public class MainActivity extends Activity {
         weatherBox.setClickable(true);
         weatherIcon = new ImageView(this);
         weatherBox.addView(weatherIcon, new LinearLayout.LayoutParams(dp(20), dp(20)));
-        weatherText = shadowText("", 15, true);
+        weatherText = shadowText("", 16, true);
+        weatherText.setTypeface(font("orta"));
         weatherText.setEllipsize(TextUtils.TruncateAt.END);
         weatherText.setPadding(dp(8), 0, 0, 0);
         weatherBox.addView(weatherText);
@@ -931,13 +944,15 @@ public class MainActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         idleClock = shadowText("", 132, false);
-        idleClock.setTypeface(Typeface.create("sans-serif-thin", Typeface.NORMAL));
+        idleClock.setTranslationX(-dp(1));
         idleClock.setIncludeFontPadding(false);
         box.addView(idleClock);
-        idleDate = shadowText("", 24, true);
+        idleDate = shadowText("", 26, true);
+        idleDate.setTypeface(font("orta"));
         idleDate.setPadding(dp(6), dp(4), 0, 0);
         box.addView(idleDate);
-        idleWeather = shadowText("", 18, false);
+        idleWeather = shadowText("", 19, false);
+        idleWeather.setTypeface(font("orta"));
         idleWeather.setPadding(dp(6), dp(4), 0, 0);
         box.addView(idleWeather);
 
@@ -991,7 +1006,7 @@ public class MainActivity extends Activity {
         String minute = clockView.getText().toString();
         if (!minute.equals(idleMinute)) {
             idleMinute = minute;
-            idleClock.setText(minute);
+            idleClock.setText(clockText(minute));
             idleDate.setText(dateView.getText());
             // Yazılar saatlerce aynı noktada durup ekranda iz bırakmasın
             View box = idle.getChildAt(0);
@@ -1011,7 +1026,11 @@ public class MainActivity extends Activity {
 
     /** Sağ üstteki ayar düğmesi: önce TV'nin ayarları, altında launcher'ınkiler */
     private void showSettings() {
-        LinearLayout list = openPanel("Ayarlar", "Karadeniz Launcher " + versionName());
+        showSettings(0);
+    }
+
+    private void showSettings(int focus) {
+        LinearLayout list = openPanel("Ayarlar", "K Launcher " + versionName());
         list.addView(panelRow(getDrawable(R.drawable.ios_ayar), true, "TV ayarları", () -> {
             closePanel();
             openSettings();
@@ -1022,7 +1041,19 @@ public class MainActivity extends Activity {
         Radyolar.Istasyon radio = Radyolar.secili(prefs);
         list.addView(panelRow(getDrawable(R.drawable.ios_radyo), true,
                 "Radyo: " + (radio == null ? "seçilmedi" : radio.ad), () -> showRadioPicker("")));
-        list.getChildAt(0).requestFocus();
+        final int size = prefs.getInt(KEY_TILE_SIZE, 0);
+        list.addView(panelRow(getDrawable(R.drawable.ios_satir), true, "Kutucuk boyutu: " + TILE_SIZE[size],
+                () -> nextTileLook(KEY_TILE_SIZE, size, 4)));
+        final int clear = prefs.getInt(KEY_TILE_ALPHA, 1);
+        list.addView(panelRow(getDrawable(R.drawable.ios_satir), true, "Kutucuk saydamlığı: " + TILE_CLEAR[clear],
+                () -> nextTileLook(KEY_TILE_ALPHA, clear, 5)));
+        list.getChildAt(focus).requestFocus();
+    }
+
+    private void nextTileLook(String key, int now, int focus) {
+        prefs.edit().putInt(key, (now + 1) % 3).apply();
+        refreshTiles();
+        showSettings(focus);
     }
 
     private void showIdleSettings() {
@@ -1155,6 +1186,8 @@ public class MainActivity extends Activity {
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(CARD_W), dp(CARD_H));
         lp.leftMargin = dp(20);
+        // Üst şeritteki düğmenin adı araya sığsın
+        lp.topMargin = dp(18);
         mediaCard.setLayoutParams(lp);
         return mediaCard;
     }
@@ -1268,7 +1301,7 @@ public class MainActivity extends Activity {
         if (focus) mediaPlayKey.requestFocus();
         showRadioPill(false);
         mediaCard.setPivotX(dp(CARD_W));
-        mediaCard.setPivotY(dp(CARD_H) / 2f);
+        mediaCard.setPivotY(0);
         mediaCard.setAlpha(0f);
         mediaCard.setScaleX(0.55f);
         mediaCard.setScaleY(0.4f);
@@ -1358,7 +1391,7 @@ public class MainActivity extends Activity {
 
     private void showMediaAccess() {
         LinearLayout list = openPanel("Şarkı adı ve kapak",
-                "Android bunun için bildirim erişimi ister. Açılan listede Karadeniz Launcher'ı aç. Bildirimlerin kullanılmaz.");
+                "Android bunun için bildirim erişimi ister. Açılan listede K Launcher'ı aç. Bildirimlerin kullanılmaz.");
         list.addView(panelRow(getDrawable(R.drawable.ios_ayar), true, "İzin ekranını aç", () -> {
             try {
                 startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
@@ -1534,6 +1567,44 @@ public class MainActivity extends Activity {
         focusedName.animate().alpha(1f).setDuration(140).start();
     }
 
+    private static final Map<String, Typeface> FONTS = new HashMap<>();
+
+    /** Urbanist (SIL OFL): ince, orta, kalin */
+    private Typeface font(String weight) {
+        Typeface t = FONTS.get(weight);
+        if (t == null) {
+            t = Typeface.createFromAsset(getAssets(), "urbanist_" + weight + ".ttf");
+            FONTS.put(weight, t);
+        }
+        return t;
+    }
+
+    /** Saat kalın, dakika ince yazılır. */
+    private CharSequence clockText(String time) {
+        SpannableString t = new SpannableString(time);
+        t.setSpan(new FontSpan(font("kalin")), 0, 2, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        t.setSpan(new FontSpan(font("ince")), 2, time.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return t;
+    }
+
+    private static final class FontSpan extends MetricAffectingSpan {
+        private final Typeface font;
+
+        FontSpan(Typeface f) {
+            font = f;
+        }
+
+        @Override
+        public void updateMeasureState(TextPaint p) {
+            p.setTypeface(font);
+        }
+
+        @Override
+        public void updateDrawState(TextPaint p) {
+            p.setTypeface(font);
+        }
+    }
+
     private TextView shadowText(String s, int sizeSp, boolean bold) {
         TextView t = new TextView(this);
         t.setText(s);
@@ -1676,11 +1747,11 @@ public class MainActivity extends Activity {
             box.setGravity(Gravity.CENTER);
             ImageView img = new ImageView(this);
             img.setImageDrawable(icon);
-            box.addView(img, new LinearLayout.LayoutParams(dp(44), dp(44)));
+            box.addView(img, new LinearLayout.LayoutParams(tileHeight() * 44 / 100, tileHeight() * 44 / 100));
             TextView t = new TextView(this);
             t.setText(label);
             t.setTextColor(Color.WHITE);
-            t.setTextSize(13);
+            t.setTextSize(tileHeight() < dp(80) ? 11 : 13);
             t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             t.setSingleLine(true);
             t.setEllipsize(TextUtils.TruncateAt.END);
@@ -1697,8 +1768,8 @@ public class MainActivity extends Activity {
             lock.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
             lock.setBackground(roundRect(Color.argb(190, 15, 27, 46), 0, dp(14)));
             lock.setPadding(dp(5), dp(5), dp(5), dp(5));
-            FrameLayout.LayoutParams klp = new FrameLayout.LayoutParams(dp(28), dp(28), Gravity.TOP | Gravity.END);
-            klp.setMargins(0, dp(8), dp(8), 0);
+            FrameLayout.LayoutParams klp = new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.TOP | Gravity.END);
+            klp.setMargins(0, dp(6), dp(6), 0);
             tile.addView(lock, klp);
         }
 
@@ -1782,6 +1853,7 @@ public class MainActivity extends Activity {
         radioPill.setOnFocusChangeListener((v, on) -> paintRadioPill());
         LinearLayout.LayoutParams lp = wrap();
         lp.leftMargin = dp(20);
+        lp.topMargin = dp(18);
         radioPill.setLayoutParams(lp);
         refreshRadioPill();
         return radioPill;
@@ -2017,6 +2089,11 @@ public class MainActivity extends Activity {
         return cell(tile);
     }
 
+    private int tileHeight() {
+        int h = TILE_H[prefs.getInt(KEY_TILE_SIZE, 0)];
+        return dp(secondRow() ? Math.min(h, TILE_H_TWO) : h);
+    }
+
     private FrameLayout baseTile(String tag, final String label, boolean nameBelow) {
         final FrameLayout tile = new FrameLayout(this);
         tile.setTag(tag);
@@ -2030,7 +2107,7 @@ public class MainActivity extends Activity {
         tile.setOutlineProvider(rounded(dp(TILE_RADIUS)));
         tile.setClipToOutline(true);
 
-        int h = dp(secondRow() ? TILE_H_TWO : TILE_H);
+        int h = tileHeight();
         tile.setLayoutParams(new LinearLayout.LayoutParams(h * 16 / 9, h));
 
         final TextView name = shadowText(nameBelow ? label : "", 13, true);
@@ -2042,12 +2119,15 @@ public class MainActivity extends Activity {
         final GradientDrawable edge = roundRect(Color.TRANSPARENT, 0, dp(TILE_RADIUS));
         edge.setStroke(dp(1), Color.argb(56, 255, 255, 255));
         tile.setForeground(edge);
+        // Hafif saydamlık duvar kâğıdını gösterir; seçili kutucuk tam görünür
+        final float clear = TILE_ALPHA[prefs.getInt(KEY_TILE_ALPHA, 1)];
+        tile.setAlpha(clear);
 
         tile.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override
             public void onFocusChange(View v, boolean hasFocus) {
                 float s = hasFocus ? 1.1f : 1f;
-                v.animate().scaleX(s).scaleY(s).setDuration(140).start();
+                v.animate().scaleX(s).scaleY(s).alpha(hasFocus ? 1f : clear).setDuration(140).start();
                 v.setElevation(hasFocus ? dp(10) : 0);
                 tile.setForeground(hasFocus ? focusRing(TILE_RADIUS) : edge);
                 name.animate().alpha(hasFocus ? 1f : 0f).setDuration(140).start();
@@ -2974,7 +3054,8 @@ public class MainActivity extends Activity {
 
     private void updateClock() {
         if (clockView == null) return;
-        clockView.setText(new SimpleDateFormat("HH:mm", TR).format(new Date()));
+        String now = new SimpleDateFormat("HH:mm", TR).format(new Date());
+        if (!now.contentEquals(clockView.getText())) clockView.setText(clockText(now));
         dateView.setText(new SimpleDateFormat("d MMMM EEEE", TR).format(new Date()));
         updateIdle();
     }

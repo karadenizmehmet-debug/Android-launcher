@@ -1,5 +1,5 @@
 /*
- * Karadeniz Launcher — ana ekrandaki radyoyu çalar
+ * K Launcher — ana ekrandaki radyoyu çalar
  * Mehmet Karadeniz, 2026-2027
  */
 package com.karadeniz.sadeev;

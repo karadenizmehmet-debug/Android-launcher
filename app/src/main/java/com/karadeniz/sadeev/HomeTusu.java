@@ -1,5 +1,5 @@
 /*
- * Karadeniz Launcher — Home tuşu hizmeti
+ * K Launcher — Home tuşu hizmeti
  * Mehmet Karadeniz, 2026-2027
  */
 package com.karadeniz.sadeev;
@@ -14,7 +14,7 @@ import android.view.accessibility.AccessibilityEvent;
 
 /**
  * Google TV ana ekranı yüksek öncelikli olduğu için Home tuşu hep onu açar.
- * Kullanıcı bu hizmeti Erişilebilirlik ayarından açarsa Home, Karadeniz Launcher'ı açar.
+ * Kullanıcı bu hizmeti Erişilebilirlik ayarından açarsa Home, K Launcher'ı açar.
  * Yalnızca Home tuşu işlenir. Diğer tuşlar değiştirilmeden geçer, hiçbir şey kaydedilmez.
  */
 public class HomeTusu extends AccessibilityService {
@@ -42,7 +42,7 @@ public class HomeTusu extends AccessibilityService {
         return true;
     }
 
-    /** Tuşa basılmadan da (TV açılışı gibi) Google ana ekranı öne gelirse Karadeniz Launcher'a geçer. */
+    /** Tuşa basılmadan da (TV açılışı gibi) Google ana ekranı öne gelirse K Launcher'a geçer. */
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
         if (event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
