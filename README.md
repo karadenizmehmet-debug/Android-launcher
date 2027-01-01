@@ -1,4 +1,4 @@
-# K Launcher v4.2
+# K Launcher v4.2.1
 
 Philips Android TV için sade ana ekran (launcher). TV kumandasıyla yönetilir.
 
