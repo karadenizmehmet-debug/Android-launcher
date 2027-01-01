@@ -338,7 +338,7 @@ public class MainActivity extends Activity {
     public boolean dispatchKeyEvent(KeyEvent e) {
         int k = e.getKeyCode();
         restartIdle();
-        // Yukarı ve aşağı tuşları satır değiştirir; ilk satırdan yukarısı saat bölümüdür
+        // Yukarı ve aşağı tuşları satır değiştirir; ilk satırın üstünde oynatıcı durur
         if (idle == null && panel == null && (k == KeyEvent.KEYCODE_DPAD_DOWN || k == KeyEvent.KEYCODE_DPAD_UP)
                 && getCurrentFocus() != null && getCurrentFocus().getTag() instanceof String
                 && findTile(getCurrentFocus().getTag()) == getCurrentFocus()) {
@@ -348,6 +348,11 @@ public class MainActivity extends Activity {
                 if (e.getAction() == KeyEvent.ACTION_DOWN) stepRow(to);
                 return true;
             }
+            // İlk satırdan yukarısı oynatıcı ya da radyo; üst şeride oradan geçilir
+            if (e.getAction() == KeyEvent.ACTION_DOWN) {
+                (mediaCard.getVisibility() == View.VISIBLE ? mediaPlayKey : radioPill).requestFocus();
+            }
+            return true;
         }
         boolean fresh = e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0;
         if (swallowKey != 0 && k == swallowKey && !fresh) {
