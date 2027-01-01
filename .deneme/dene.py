@@ -38,12 +38,8 @@ S='com.karadeniz.sadeev'
 
 def med(ad): print(ad,re.findall(r'state=PlaybackState \{state=(\d)|description=([^\n]*)',sh('dumpsys media_session'))[:4],'acik:',sh('dumpsys activity services com.karadeniz.sadeev | grep -c RadyoCalar').strip())
 
+
 sh(f'cmd notification allow_listener {S}/.MedyaErisimi')
-ac();time.sleep(8);k(19);k(23);time.sleep(1);g('hava');k(4);time.sleep(1)
-k(20);k(22,22,22,22);k(23);time.sleep(1);k(19);odak();k(23);time.sleep(9)
-k(23,20,23,20,23,20,23,20,20,23);time.sleep(6);k(19,19,19,19,19,19,19);k(23);time.sleep(2);odak();g('ara');sh('input text radyo');time.sleep(1);g('ara-yazi');k(66);time.sleep(8);odak();g('ara-sonuc')
-k(4);time.sleep(5);g('geri');k(4);k(4);time.sleep(1);k(21,21);odak();k(23);time.sleep(8);med('calma');g('caliyor')
-print(sh('logcat -d -s Radyolar | cut -c1-260'))
-k(19);odak();k(19);odak();k(22,22,22,22);k(21);odak();k(23);time.sleep(1);odak();k(19);k(22,22);odak();k(23);time.sleep(1);odak();k(23);time.sleep(3);g('bosta');k(24);time.sleep(1);k(22);time.sleep(1);g('cikis');odak()
-k(20,20);odak();sh('input keyevent --longpress 23');time.sleep(1);g('menu');k(4)
-k(19);k(22);odak();k(21,21,21);odak();k(23);time.sleep(4);med('kapat');g('kapandi')
+ac();time.sleep(8);k(22,22,22,22);k(23);time.sleep(1);k(19);k(23);time.sleep(9)
+k(20,20,20,23,20,20,23,20,23);time.sleep(6);k(4);k(4);time.sleep(1);k(21,21);odak();k(23);time.sleep(9);med('calma');g('caliyor')
+time.sleep(195);g('bosta');k(24);time.sleep(1);g('ses');k(22);time.sleep(2);g('cikis');odak();k(22);odak()

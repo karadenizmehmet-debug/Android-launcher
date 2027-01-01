@@ -8,6 +8,10 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
 
 import android.util.Log;
 
@@ -159,6 +163,23 @@ final class Radyolar {
         return f.isFile() ? BitmapFactory.decodeFile(f.getPath()) : null;
     }
 
+    /** Geniş logolar kartta kırpılmasın diye kendi zemin renginde bir kareye sığdırılır. */
+    private static Bitmap kare(Bitmap b) {
+        int kenar = 360;
+        int kose = b.getPixel(0, 0);
+        boolean saydam = Color.alpha(kose) < 250;
+        Bitmap k = Bitmap.createBitmap(kenar, kenar, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(k);
+        c.drawColor(saydam ? Color.parseColor("#F4F5F7") : kose);
+        boolean zatenKare = Math.abs(b.getWidth() - b.getHeight()) * 10 < b.getWidth();
+        float yer = kenar * (zatenKare && !saydam ? 1f : 0.8f);
+        float oran = yer / Math.max(b.getWidth(), b.getHeight());
+        float w = b.getWidth() * oran, h = b.getHeight() * oran;
+        c.drawBitmap(b, null, new RectF((kenar - w) / 2, (kenar - h) / 2, (kenar + w) / 2, (kenar + h) / 2),
+                new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG));
+        return k;
+    }
+
     /** Arka planda çağrılır; logo alınıp küçültüldüyse true. */
     static boolean logoIndir(Context c, Istasyon r) {
         if (r.logo == null || !r.logo.startsWith("http")) return false;
@@ -176,7 +197,7 @@ final class Radyolar {
                 return false;
             }
             try (FileOutputStream f = new FileOutputStream(logoDosyasi(c, r.id))) {
-                return b.compress(Bitmap.CompressFormat.PNG, 100, f);
+                return kare(b).compress(Bitmap.CompressFormat.PNG, 100, f);
             }
         } catch (IOException e) {
             Log.w("Radyolar", "Logo alınamadı: " + r.logo, e);
