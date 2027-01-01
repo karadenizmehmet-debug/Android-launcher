@@ -1,4 +1,4 @@
-# K Launcher v4.3
+# K Launcher v4.4
 
 Philips Android TV için sade ana ekran (launcher). TV kumandasıyla yönetilir.
 
@@ -30,7 +30,7 @@ Mehmet Karadeniz, 2026-2027
 - **Home'da susarsa sürdür:** kutucukta OK'a uzun bas. Açıkken Home'a basınca ana ekran müzik uygulamasının üstünde açılır, uygulama durmaz (YouTube Music'te baştan açık). Home tuşu hizmeti açık olmalı
 - **Radyo:** saatin sağında tek, küçük bir düğme. OK çalar ve kart olarak büyür, kapatınca yeniden küçülür. Uzun basınca ya da karttaki Değiştir ile radyo seçilir. Liste [radio-browser.info](https://www.radio-browser.info/) rehberinden gelir. Yayınların bir kısmı `http` olduğu için şifresiz bağlantıya izin verilir
 - **Boşta ekranı:** kumandaya dokunulmazsa (3 dakika) yalnız duvar kâğıdı, saat, hava ve çalan şarkı kalır. Süre sağ üstteki Ayarlar'dan değişir
-- **Tablo modu:** kumandaya dokunulmazsa (10 dakika) saat da gider, görsel duvarda asılı çerçeveli bir resim gibi kalır. Çerçeve ve süre Ayarlar'dan; tablo açıkken sol ve sağ tuşları çerçeveyi değiştirir. En çok 4 saat ekranı açık tutar, sonra TV kendi ayarına döner
+- **Tablo modu:** kumandaya dokunulmazsa (10 dakika) saat da gider, çerçeve ekranın kenarına oturur ve TV duvarda asılı bir tablo gibi durur. Çerçeve ve süre Ayarlar'dan; tablo açıkken sol ve sağ tuşları çerçeveyi değiştirir. En çok 4 saat ekranı açık tutar, sonra TV kendi ayarına döner
 - **Hava durumu:** Akşehir, yarım saatte bir. Üstünde OK'a basınca saatlik ve 5 günlük tahmin açılır. Veri: [Open-Meteo](https://open-meteo.com/) (CC BY 4.0)
 - **Uygulama kilidi:** kutucukta OK'a uzun bas > PIN ile kilitle. Uygulama bu ekrandan yalnızca 4 haneli PIN'le açılır.
   PIN unutulursa uygulamanın verileri TV ayarlarından silinir (kutucuk seçimleri ve yüklenen fotoğraflar da gider)
