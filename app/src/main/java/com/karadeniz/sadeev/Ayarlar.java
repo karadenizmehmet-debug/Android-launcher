@@ -25,8 +25,8 @@ final class Ayarlar extends Bolum {
         }));
         list.addView(panelRow(ev.getDrawable(R.drawable.ios_saat), true,
                 "Boşta ekranı: " + minutes(ev.prefs.getInt(BostaEkrani.KEY_IDLE_MIN, BostaEkrani.IDLE_DEFAULT)), ev.bostaEkrani::showIdleSettings));
-        list.addView(panelRow(ev.getDrawable(R.drawable.ios_resim), true, "Tablo modu: " + ev.bostaEkrani.tabloState(),
-                ev.bostaEkrani::showTabloSettings));
+        list.addView(panelRow(ev.getDrawable(R.drawable.ios_resim), true, "Tablo modu: " + ev.tabloModu.state(),
+                ev.tabloModu::showSettings));
         list.addView(panelRow(ev.getDrawable(R.drawable.ios_resim), true, "Arka plan", ev.duvarSecici::showWallpaperPicker));
         Radyolar.Istasyon radio = Radyolar.secili(ev.prefs);
         list.addView(panelRow(ev.getDrawable(R.drawable.ios_radyo), true,

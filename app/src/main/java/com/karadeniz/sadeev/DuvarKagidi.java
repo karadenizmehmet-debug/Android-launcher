@@ -31,7 +31,7 @@ final class DuvarKagidi extends Bolum {
     static final String KEY_SLIDE_MIN = "sira_dakika";
     static final String KEY_SLIDE_FROM = "sira_kaynak";
     static final String KEY_SLIDE_AT = "sira_son";
-    private static final String KEY_SLIDE_PICKS = "sira_secilen";
+    static final String KEY_SLIDE_PICKS = "sira_secilen";
     static final int FROM_PICKS = 3;
 
     /** Kayıtlı ad, görünen ad, 4K görsel, küçük önizleme. Kaynaklar README'de. */
@@ -86,7 +86,6 @@ final class DuvarKagidi extends Bolum {
                 // Bu arada başka arka plan seçildiyse eskisini gösterme
                 if (b == null || !wallShown.equals(key)) return;
                 panelColor = tone;
-                shownFile = file;
                 fadeTo(b);
             });
         });
@@ -139,31 +138,31 @@ final class DuvarKagidi extends Bolum {
                 : BitmapFactory.decodeResource(ev.getResources(), id, o);
     }
 
-    /** Ekrandaki görsel; tablo modu da bunu asar. */
-    Bitmap shown;
-    /** Yüklenen fotoğrafsa dosyası; kırpılmamış hâli buradan açılır. */
-    private File shownFile;
-
-    /** Görselin kırpılmamış hâli: dikey bir tablonun başı kesilmesin. Arka planda çağrılır. */
-    Bitmap whole(Bitmap cropped, File file, int h) {
-        if (file == null) return cropped;
+    /** Görselin kırpılmamış hâli, ekranda duracağı boya göre küçültülmüş. Arka planda çağrılır. */
+    Bitmap whole(String id, int w, int h, boolean fill) {
+        File file = id.startsWith(FILE_PREFIX) ? Fotograflar.dosya(ev, id.substring(FILE_PREFIX.length())) : null;
+        int res = R.drawable.wall_night;
+        for (Object[] x : WALLS) if (x[0].equals(id)) res = (Integer) x[2];
         BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inScaled = false;
         o.inJustDecodeBounds = true;
-        decode(0, file, o);
+        decode(res, file, o);
+        if (o.outWidth <= 0) return null;
+        float sw = w / (float) o.outWidth, sh = h / (float) o.outHeight;
+        float scale = fill ? Math.max(sw, sh) : Math.min(sw, sh);
         o.inJustDecodeBounds = false;
         o.inSampleSize = 1;
-        while (Math.min(o.outWidth, o.outHeight) / (o.inSampleSize * 2) >= h * 0.66f) o.inSampleSize *= 2;
-        Bitmap b = decode(0, file, o);
-        return b == null ? cropped : b;
-    }
-
-    File shownFile() {
-        return shownFile;
+        while (o.inSampleSize * 2 * scale <= 1f) o.inSampleSize *= 2;
+        try {
+            return decode(res, file, o);
+        } catch (OutOfMemoryError e) {
+            o.inSampleSize *= 2;
+            return decode(res, file, o);
+        }
     }
 
     private void fadeTo(Bitmap b) {
-        shown = b;
-        ev.bostaEkrani.refreshTablo();
+        ev.tabloModu.wallpaperChanged();
         Drawable old = wallpaper.getDrawable();
         if (old instanceof TransitionDrawable) old = ((TransitionDrawable) old).getDrawable(1);
         Drawable now = new BitmapDrawable(ev.getResources(), b);
@@ -185,28 +184,32 @@ final class DuvarKagidi extends Bolum {
         int from = ev.prefs.getInt(KEY_SLIDE_FROM, 0);
         List<String> l = new ArrayList<>();
         if (from == FROM_PICKS) {
-            // Silinmiş fotoğraflar kendiliğinden düşer
-            Set<String> p = picks();
-            for (String f : Fotograflar.listele(ev)) if (p.contains(FILE_PREFIX + f)) l.add(FILE_PREFIX + f);
-            if (p.contains("")) l.add("");
-            for (Object[] w : WALLS) if (p.contains((String) w[0])) l.add((String) w[0]);
-            return l;
+            return existing(picks(KEY_SLIDE_PICKS));
         }
         if (from != 1) for (String f : Fotograflar.listele(ev)) l.add(FILE_PREFIX + f);
         if (from != 2) for (Object[] w : WALLS) l.add((String) w[0]);
         return l;
     }
 
-    Set<String> picks() {
-        return new HashSet<>(ev.prefs.getStringSet(KEY_SLIDE_PICKS, Collections.<String>emptySet()));
+    /** Seçilenlerden duranlar; silinmiş fotoğraflar kendiliğinden düşer. */
+    List<String> existing(Set<String> p) {
+        List<String> l = new ArrayList<>();
+        for (String f : Fotograflar.listele(ev)) if (p.contains(FILE_PREFIX + f)) l.add(FILE_PREFIX + f);
+        if (p.contains("")) l.add("");
+        for (Object[] w : WALLS) if (p.contains((String) w[0])) l.add((String) w[0]);
+        return l;
     }
 
-    /** Görseli sıraya ekler ya da çıkarır; eklendiyse true döner. */
-    boolean togglePick(String id) {
-        Set<String> p = picks();
+    Set<String> picks(String key) {
+        return new HashSet<>(ev.prefs.getStringSet(key, Collections.<String>emptySet()));
+    }
+
+    /** Görseli seçime ekler ya da çıkarır; eklendiyse true döner. */
+    boolean togglePick(String key, String id) {
+        Set<String> p = picks(key);
         boolean add = p.add(id);
         if (!add) p.remove(id);
-        ev.prefs.edit().putStringSet(KEY_SLIDE_PICKS, p).apply();
+        ev.prefs.edit().putStringSet(key, p).apply();
         return add;
     }
 
