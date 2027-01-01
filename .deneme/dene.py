@@ -47,4 +47,3 @@ def med(ad): print(ad,re.findall(r'state=PlaybackState \{state=(\d)|description=
 
 
 ac();time.sleep(5);bas('Ayarlar');bas('Arka plan');bas('Vadi');time.sleep(3);k(4);k(4);time.sleep(2);g('ana');bas('Ayarlar');bas('Boşta');bas('Şimdi');time.sleep(2);g('bosta')
-time.sleep(50);k(4);bas('Ayarlar');bas('Arka plan');g('secici')
