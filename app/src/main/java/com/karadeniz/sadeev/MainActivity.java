@@ -81,8 +81,11 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity {
 
     static final String PREFS = "sadeev";
-    /** Satırların uygulamaları: ilk satır, ikinci satır */
-    private static final String[] KEY_FAVS = {"favs", "favs2"};
+    /** Satırların uygulamaları: "favs", "favs2", "favs3"... */
+    private static final String KEY_FAVS = "favs";
+    private static final int MAX_ROWS = 5;
+    private static final String KEY_ROWS = "satir_sayisi";
+    /** 4.0 öncesinde en çok iki satır vardı. */
     private static final String KEY_ROW2 = "ikinci_satir";
     private static final String KEY_INIT = "init";
     private static final String KEY_WALL = "duvar";
@@ -109,8 +112,6 @@ public class MainActivity extends Activity {
     private static final String KEY_TILE_SIZE = "kutucuk_boyu";
     private static final int[] TILE_H = {72, 86, 99};
     private static final String[] TILE_SIZE = {"Küçük", "Orta", "Büyük"};
-    /** İki satır varken ekrana sığan en büyük boy */
-    private static final int TILE_H_TWO = 86;
     private static final String KEY_TILE_ALPHA = "kutucuk_saydam";
     private static final float[] TILE_ALPHA = {1f, 0.86f, 0.7f};
     private static final String[] TILE_CLEAR = {"Kapalı", "Az", "Çok"};
@@ -142,8 +143,11 @@ public class MainActivity extends Activity {
     private PackageManager pm;
 
     private ImageView wallpaper;
-    private final LinearLayout[] row = new LinearLayout[2];
-    private final HorizontalScrollView[] rowScroll = new HorizontalScrollView[2];
+    private final LinearLayout[] row = new LinearLayout[MAX_ROWS];
+    private final HorizontalScrollView[] rowScroll = new HorizontalScrollView[MAX_ROWS];
+    /** Ekrandaki satır. Satırlar üst üste durur, hep aynı yerde yalnız biri görünür. */
+    private int shownRow;
+    private LinearLayout rowDots;
     /** Üst şeritteki düğmenin altında beliren ad */
     private TextView focusedName;
     private TextView clockView;
@@ -338,6 +342,17 @@ public class MainActivity extends Activity {
     public boolean dispatchKeyEvent(KeyEvent e) {
         int k = e.getKeyCode();
         restartIdle();
+        // Yukarı ve aşağı tuşları satır değiştirir; ilk satırdan yukarısı saat bölümüdür
+        if (idle == null && panel == null && (k == KeyEvent.KEYCODE_DPAD_DOWN || k == KeyEvent.KEYCODE_DPAD_UP)
+                && getCurrentFocus() != null && getCurrentFocus().getTag() instanceof String
+                && findTile(getCurrentFocus().getTag()) == getCurrentFocus()) {
+            int to = shownRow + (k == KeyEvent.KEYCODE_DPAD_DOWN ? 1 : -1);
+            if (to >= rowCount()) return true;
+            if (to >= 0) {
+                if (e.getAction() == KeyEvent.ACTION_DOWN) stepRow(to);
+                return true;
+            }
+        }
         boolean fresh = e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0;
         if (swallowKey != 0 && k == swallowKey && !fresh) {
             if (e.getAction() == KeyEvent.ACTION_UP) swallowKey = 0;
@@ -529,6 +544,8 @@ public class MainActivity extends Activity {
         shelf.addView(time);
         shelf.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
 
+        FrameLayout rows = new FrameLayout(this);
+        rows.setClipChildren(false);
         for (int i = 0; i < row.length; i++) {
             rowScroll[i] = new HorizontalScrollView(this);
             rowScroll[i].setHorizontalScrollBarEnabled(false);
@@ -539,9 +556,16 @@ public class MainActivity extends Activity {
             // Büyüyen odak kutucuğu kırpılmasın diye boşluk.
             row[i].setPadding(dp(48), dp(14), dp(34), dp(4));
             rowScroll[i].addView(row[i]);
-            shelf.addView(rowScroll[i]);
+            rows.addView(rowScroll[i]);
         }
-        ((LinearLayout.LayoutParams) rowScroll[0].getLayoutParams()).topMargin = dp(10);
+        // Kaçıncı satırda olunduğu: sol kenarda küçük noktalar
+        rowDots = new LinearLayout(this);
+        rowDots.setOrientation(LinearLayout.VERTICAL);
+        FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.START | Gravity.CENTER_VERTICAL);
+        dlp.setMargins(dp(20), 0, 0, dp(14));
+        rows.addView(rowDots, dlp);
+        shelf.addView(rows);
 
         focusedName = shadowText("", 13, true);
         focusedName.setAlpha(0f);
@@ -1619,14 +1643,14 @@ public class MainActivity extends Activity {
 
     /** Kutucukları odağa dokunmadan yeniden çizer (panel açıkken). */
     private void refreshTiles() {
-        boolean two = secondRow();
-        rowScroll[1].setVisibility(two ? View.VISIBLE : View.GONE);
+        int count = rowCount();
         for (int i = 0; i < row.length; i++) {
             row[i].removeAllViews();
-            if (i == 1 && !two) continue;
+            if (i >= count) continue;
             for (String pkg : cleanFavorites(i)) row[i].addView(appTile(pkg));
             row[i].addView(addTile(i));
         }
+        showRow(Math.min(shownRow, count - 1), false);
     }
 
     private void buildRow(boolean requestFocus) {
@@ -1656,58 +1680,132 @@ public class MainActivity extends Activity {
         public void run() {
             if (panel != null || wantedTag == null) return;
             View t = findTile(wantedTag);
-            if (t == null) t = row[0].getChildAt(0);
+            if (t == null && row[0].getChildCount() > 0) t = ((ViewGroup) row[0].getChildAt(0)).getChildAt(0);
             if (t != null && t.getWidth() == 0) {
                 handler.postDelayed(this, 16);
                 return;
             }
             wantedTag = null;
-            if (t != null) t.requestFocus();
+            if (t != null) focusTile(t);
         }
     };
 
     private void focusFirstTile() {
-        if (row[0] != null && row[0].getChildCount() > 0) {
-            rowScroll[0].smoothScrollTo(0, 0);
-            row[0].getChildAt(0).requestFocus();
-        }
+        if (row[0] == null || row[0].getChildCount() == 0) return;
+        showRow(0, shownRow != 0);
+        rowScroll[0].smoothScrollTo(0, 0);
+        row[0].getChildAt(0).requestFocus();
     }
 
     private View findTile(Object tag) {
-        View v = row[0].findViewWithTag(tag);
-        return v != null ? v : row[1].findViewWithTag(tag);
-    }
-
-    private boolean secondRow() {
-        return prefs.getBoolean(KEY_ROW2, false);
-    }
-
-    /** İkinci satırı açar; kapatınca oradaki uygulamalar ilk satırın sonuna geçer. */
-    private void setSecondRow(boolean on) {
-        if (!on) {
-            List<String> all = getFavorites(0);
-            for (String p : getFavorites(1)) if (!all.contains(p)) all.add(p);
-            saveFavorites(0, all);
-            saveFavorites(1, new ArrayList<>());
+        for (LinearLayout l : row) {
+            View v = l.findViewWithTag(tag);
+            if (v != null) return v;
         }
-        prefs.edit().putBoolean(KEY_ROW2, on).apply();
+        return null;
+    }
+
+    /** Kutucuğun satırını öne getirip odaklar. */
+    private boolean focusTile(View tile) {
+        for (int i = 0; i < row.length; i++) if (inside(tile, row[i])) showRow(i, false);
+        return tile.requestFocus();
+    }
+
+    /** Satırı diğerlerinin yerine getirir. Gelen satır aşağıdan ya da yukarıdan kayar, giden silinir. */
+    private void showRow(int to, boolean slide) {
+        int from = shownRow;
+        shownRow = to;
+        int count = rowCount();
+        for (int i = 0; i < row.length; i++) {
+            final View v = rowScroll[i];
+            v.animate().cancel();
+            if (i == to) {
+                v.setVisibility(View.VISIBLE);
+                if (slide && from != to) {
+                    v.setAlpha(0f);
+                    v.setTranslationY((to > from ? 1 : -1) * dp(70));
+                    v.animate().alpha(1f).translationY(0).setDuration(200).start();
+                } else {
+                    v.setAlpha(1f);
+                    v.setTranslationY(0);
+                }
+            } else {
+                // Yer kaplamaya devam eder: satır boyu hep aynı kalsın
+                v.setVisibility(i < count ? View.INVISIBLE : View.GONE);
+            }
+        }
+        rowDots.removeAllViews();
+        for (int i = 0; count > 1 && i < count; i++) {
+            View dot = new View(this);
+            dot.setBackground(roundRect(i == to ? Color.WHITE : Color.argb(110, 255, 255, 255), 0, dp(3)));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(5), dp(i == to ? 16 : 5));
+            lp.setMargins(0, dp(3), 0, dp(3));
+            rowDots.addView(dot, lp);
+        }
+    }
+
+    /** Kumandayla komşu satıra geçer; imleç ekranda en yakın kutucuğa gelir. */
+    private void stepRow(int to) {
+        View cur = getCurrentFocus();
+        int x = ((View) cur.getParent()).getLeft() + cur.getWidth() / 2 - rowScroll[shownRow].getScrollX();
+        View best = null;
+        int far = Integer.MAX_VALUE;
+        for (int i = 0; i < row[to].getChildCount(); i++) {
+            View cell = row[to].getChildAt(i);
+            int d = Math.abs(cell.getLeft() + cell.getWidth() / 2 - rowScroll[to].getScrollX() - x);
+            if (d >= far) continue;
+            far = d;
+            best = cell;
+        }
+        showRow(to, true);
+        if (best != null) best.requestFocus();
+    }
+
+    private int rowCount() {
+        int n = prefs.getInt(KEY_ROWS, prefs.getBoolean(KEY_ROW2, false) ? 2 : 1);
+        return Math.max(1, Math.min(MAX_ROWS, n));
+    }
+
+    /** Sona boş satır ekler. */
+    private void addRow() {
+        int n = rowCount();
+        if (n >= MAX_ROWS) return;
+        saveFavorites(n, new ArrayList<>());
+        prefs.edit().putInt(KEY_ROWS, n + 1).apply();
+        shownRow = n;
+        refreshTiles();
+    }
+
+    /** Satırı kaldırır; uygulamaları bir üst satırın sonuna geçer. */
+    private void removeRow(int which) {
+        int n = rowCount();
+        if (n < 2) return;
+        int into = which == 0 ? 1 : which - 1;
+        List<String> all = getFavorites(Math.min(which, into));
+        for (String p : getFavorites(Math.max(which, into))) if (!all.contains(p)) all.add(p);
+        saveFavorites(Math.min(which, into), all);
+        for (int i = Math.max(which, into); i < n - 1; i++) saveFavorites(i, getFavorites(i + 1));
+        saveFavorites(n - 1, new ArrayList<>());
+        prefs.edit().putInt(KEY_ROWS, n - 1).apply();
+        shownRow = Math.min(which, into);
         refreshTiles();
     }
 
     /** Uygulamanın bulunduğu satır; ana ekranda değilse -1 */
     private int rowOf(String pkg) {
-        for (int i = 0; i < KEY_FAVS.length; i++) if (getFavorites(i).contains(pkg)) return i;
+        for (int i = 0; i < MAX_ROWS; i++) if (getFavorites(i).contains(pkg)) return i;
         return -1;
     }
 
     /** Uygulamayı satırın sonuna koyar; satır -1 ise ana ekrandan kaldırır. */
     private void putInRow(String pkg, int target) {
-        for (int i = 0; i < KEY_FAVS.length; i++) {
+        for (int i = 0; i < MAX_ROWS; i++) {
             List<String> l = getFavorites(i);
             boolean changed = l.remove(pkg);
             if (i == target) changed = l.add(pkg);
             if (changed) saveFavorites(i, l);
         }
+        if (target >= 0) shownRow = target;
         refreshTiles();
     }
 
@@ -1805,7 +1903,7 @@ public class MainActivity extends Activity {
     /** 3.9'da uygulamaların arasına eklenen radyolar satırlardan kalkar, ilki sabit radyo olur. */
     private void moveOldRadios() {
         String first = null;
-        for (int i = 0; i < KEY_FAVS.length; i++) {
+        for (int i = 0; i < MAX_ROWS; i++) {
             List<String> keep = new ArrayList<>();
             List<String> all = getFavorites(i);
             for (String id : all) {
@@ -2090,8 +2188,7 @@ public class MainActivity extends Activity {
     }
 
     private int tileHeight() {
-        int h = TILE_H[prefs.getInt(KEY_TILE_SIZE, 0)];
-        return dp(secondRow() ? Math.min(h, TILE_H_TWO) : h);
+        return dp(TILE_H[prefs.getInt(KEY_TILE_SIZE, 0)]);
     }
 
     private FrameLayout baseTile(String tag, final String label, boolean nameBelow) {
@@ -2223,7 +2320,7 @@ public class MainActivity extends Activity {
                 ? (mediaCard.getVisibility() != View.VISIBLE ? radioPill : inside(panelReturn, mediaCard) ? panelReturn : mediaPlayKey)
                 : panelReturn == weatherBox && weatherNow != null ? panelReturn
                 : panelReturn.getParent() == headerPill ? panelReturn : null;
-        if (back == null || !back.requestFocus()) focusFirstTile();
+        if (back == null || !focusTile(back)) focusFirstTile();
         root.removeView(panel);
         panel = null;
         panelReturn = null;
@@ -2289,16 +2386,24 @@ public class MainActivity extends Activity {
 
     /** Uygulama listesi: OK ile eklenir veya çıkarılır, seçim anında kaydedilir. */
     private void showAppPicker(final int target) {
-        final boolean two = secondRow();
-        LinearLayout list = openPanel(two ? (target + 1) + ". satırın uygulamaları" : "Ana ekrandaki uygulamalar",
+        showRow(target, false);
+        final int count = rowCount();
+        LinearLayout list = openPanel(count > 1 ? (target + 1) + ". satırın uygulamaları" : "Ana ekrandaki uygulamalar",
                 "OK ile ekle veya çıkar. Bitince Geri'ye bas.");
-        list.addView(panelRow(getDrawable(two ? R.drawable.ios_cop : R.drawable.ios_arti), true,
-                two ? "2. satırı kaldır" : "2. satırı ekle", () -> {
-            setSecondRow(!two);
-            showAppPicker(two ? 0 : 1);
-        }));
+        if (count < MAX_ROWS) {
+            list.addView(panelRow(getDrawable(R.drawable.ios_arti), true, "Yeni satır ekle", () -> {
+                addRow();
+                showAppPicker(rowCount() - 1);
+            }));
+        }
+        if (count > 1) {
+            list.addView(panelRow(getDrawable(R.drawable.ios_cop), true, "Bu satırı kaldır", () -> {
+                removeRow(target);
+                showAppPicker(shownRow);
+            }));
+        }
+        final int first = list.getChildCount();
         List<String> favs = getFavorites(target);
-        List<String> other = getFavorites(1 - target);
         for (Map.Entry<String, String> e : allApps().entrySet()) {
             final String pkg = e.getKey();
             Drawable icon = null;
@@ -2310,7 +2415,7 @@ public class MainActivity extends Activity {
             mark.setTag("mark");
             mark.setImageResource(R.drawable.ios_onay);
             mark.setVisibility(favs.contains(pkg) ? View.VISIBLE : View.INVISIBLE);
-            final TextView where = panelText(other.contains(pkg) ? (2 - target) + ". satırda" : "", 12, false);
+            final TextView where = panelText(rowOf(pkg) >= 0 && rowOf(pkg) != target ? (rowOf(pkg) + 1) + ". satırda" : "", 12, false);
             where.setAlpha(0.75f);
             LinearLayout r = panelRow(icon, false, e.getValue(), () -> {
                 boolean add = rowOf(pkg) != target;
@@ -2324,7 +2429,7 @@ public class MainActivity extends Activity {
             mark.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
             list.addView(r);
         }
-        list.getChildAt(Math.min(1, list.getChildCount() - 1)).requestFocus();
+        list.getChildAt(Math.min(first, list.getChildCount() - 1)).requestFocus();
     }
 
     /** Seçili arka planın bulunduğu listeyle açılır. */
@@ -2872,13 +2977,15 @@ public class MainActivity extends Activity {
             @Override
             public void run() { moveTile(pkg, 1); }
         }));
-        if (secondRow()) {
-            final int target = 1 - rowOf(pkg);
-            list.addView(panelRow(getDrawable(R.drawable.ios_satir), true, (target + 1) + ". satıra taşı", () -> {
-                putInRow(pkg, target);
-                closePanel();
-            }));
-        }
+        final int at = rowOf(pkg);
+        if (at > 0) list.addView(panelRow(getDrawable(R.drawable.ios_satir), true, "Üst satıra taşı", () -> {
+            putInRow(pkg, at - 1);
+            closePanel();
+        }));
+        if (at < rowCount() - 1) list.addView(panelRow(getDrawable(R.drawable.ios_satir), true, "Alt satıra taşı", () -> {
+            putInRow(pkg, at + 1);
+            closePanel();
+        }));
         addAppRows(list, pkg);
         list.addView(panelRow(getDrawable(R.drawable.ios_cop), true, "Ana ekrandan kaldır", new Action() {
             @Override
@@ -3027,9 +3134,13 @@ public class MainActivity extends Activity {
         prefs.edit().putBoolean(KEY_INIT, true).apply();
     }
 
+    private static String favsKey(int r) {
+        return r == 0 ? KEY_FAVS : KEY_FAVS + (r + 1);
+    }
+
     private List<String> getFavorites(int r) {
         List<String> out = new ArrayList<>();
-        String raw = prefs.getString(KEY_FAVS[r], "");
+        String raw = prefs.getString(favsKey(r), "");
         if (raw.isEmpty()) return out;
         for (String s : raw.split(",")) if (!s.isEmpty()) out.add(s);
         return out;
@@ -3047,7 +3158,7 @@ public class MainActivity extends Activity {
     }
 
     private void saveFavorites(int r, List<String> favs) {
-        prefs.edit().putString(KEY_FAVS[r], TextUtils.join(",", favs)).apply();
+        prefs.edit().putString(favsKey(r), TextUtils.join(",", favs)).apply();
     }
 
     // ------------------------------------------------------------------ yardımcılar
