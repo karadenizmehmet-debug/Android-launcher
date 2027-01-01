@@ -86,6 +86,7 @@ final class DuvarKagidi extends Bolum {
                 // Bu arada başka arka plan seçildiyse eskisini gösterme
                 if (b == null || !wallShown.equals(key)) return;
                 panelColor = tone;
+                shownFile = file;
                 fadeTo(b);
             });
         });
@@ -140,6 +141,25 @@ final class DuvarKagidi extends Bolum {
 
     /** Ekrandaki görsel; tablo modu da bunu asar. */
     Bitmap shown;
+    /** Yüklenen fotoğrafsa dosyası; kırpılmamış hâli buradan açılır. */
+    private File shownFile;
+
+    /** Görselin kırpılmamış hâli: dikey bir tablonun başı kesilmesin. Arka planda çağrılır. */
+    Bitmap whole(Bitmap cropped, File file, int h) {
+        if (file == null) return cropped;
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        decode(0, file, o);
+        o.inJustDecodeBounds = false;
+        o.inSampleSize = 1;
+        while (Math.min(o.outWidth, o.outHeight) / (o.inSampleSize * 2) >= h * 0.66f) o.inSampleSize *= 2;
+        Bitmap b = decode(0, file, o);
+        return b == null ? cropped : b;
+    }
+
+    File shownFile() {
+        return shownFile;
+    }
 
     private void fadeTo(Bitmap b) {
         shown = b;

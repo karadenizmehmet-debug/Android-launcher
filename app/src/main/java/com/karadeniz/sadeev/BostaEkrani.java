@@ -1,5 +1,6 @@
 package com.karadeniz.sadeev;
 
+import android.graphics.Bitmap;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -10,6 +11,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -112,7 +114,6 @@ final class BostaEkrani extends Bolum {
         if (direct) words.setAlpha(0f);
         tablo = new Tablo(ev);
         tablo.setAlpha(0f);
-        tablo.resimKoy(ev.duvarKagidi.shown);
         idle.addView(tablo, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         paintFrame(() -> {
@@ -125,19 +126,21 @@ final class BostaEkrani extends Bolum {
     private void paintFrame(final Runnable then) {
         final Tablo mine = tablo;
         final int type = frame();
+        final Bitmap art = ev.duvarKagidi.shown;
+        final File file = ev.duvarKagidi.shownFile();
         final int w = ev.getResources().getDisplayMetrics().widthPixels;
         final int h = ev.getResources().getDisplayMetrics().heightPixels;
         ev.worker.execute(() -> {
             Tablo.Sahne s;
             try {
-                s = Tablo.boya(type, w, h);
+                s = Tablo.boya(type, type == 0 ? art : ev.duvarKagidi.whole(art, file, h), w, h);
             } catch (OutOfMemoryError e) {
-                s = Tablo.boya(0, w, h);
+                s = Tablo.boya(0, art, w, h);
             }
             final Tablo.Sahne ready = s;
             ev.handler.post(() -> {
-                if (tablo != mine || mine == null || type != frame()) return;
-                mine.sahneKoy(ready);
+                if (tablo != mine || mine == null || type != frame() || art != ev.duvarKagidi.shown) return;
+                mine.koy(ready);
                 if (then != null) then.run();
             });
         });
@@ -153,7 +156,7 @@ final class BostaEkrani extends Bolum {
 
     /** Sırayla değişen arka plan tablodaki resmi de değiştirir. */
     void refreshTablo() {
-        if (tablo != null) tablo.resimKoy(ev.duvarKagidi.shown);
+        if (tablo != null) paintFrame(() -> tablo.setAlpha(1f));
     }
 
     void showTabloSettings() {
