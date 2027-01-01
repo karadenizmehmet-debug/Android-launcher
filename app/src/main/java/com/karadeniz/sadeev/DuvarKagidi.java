@@ -138,7 +138,12 @@ final class DuvarKagidi extends Bolum {
                 : BitmapFactory.decodeResource(ev.getResources(), id, o);
     }
 
+    /** Ekrandaki görsel; tablo modu da bunu asar. */
+    Bitmap shown;
+
     private void fadeTo(Bitmap b) {
+        shown = b;
+        ev.bostaEkrani.refreshTablo();
         Drawable old = wallpaper.getDrawable();
         if (old instanceof TransitionDrawable) old = ((TransitionDrawable) old).getDrawable(1);
         Drawable now = new BitmapDrawable(ev.getResources(), b);
