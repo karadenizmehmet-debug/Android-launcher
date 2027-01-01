@@ -71,12 +71,12 @@ final class PinEkrani extends Bolum {
         toast(labelOf(pkg) + (lock ? " kilitlendi" : " artık PIN istemiyor"));
     }
 
-    private interface PinDone {
+    interface PinDone {
         void run(String pin);
     }
 
     /** Dört noktalı PIN alanı ve kumandayla gezilen rakamlar. */
-    private final class PinInput {
+    final class PinInput {
         private final StringBuilder typed = new StringBuilder();
         private TextView dots;
         private TextView message;
