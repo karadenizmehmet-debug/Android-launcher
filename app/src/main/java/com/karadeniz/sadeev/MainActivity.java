@@ -491,7 +491,9 @@ public class MainActivity extends Activity {
 
         // Adın hemen altında büyük saat; sağda radyo ya da çalan müzik
         LinearLayout time = new LinearLayout(this);
-        time.setPadding(dp(48), 0, dp(48), 0);
+        time.setPadding(dp(48), dp(6), dp(48), 0);
+        time.setClipToPadding(false);
+        time.setClipChildren(false);
         clockView = clock(88);
         time.addView(clockView, wrap());
         // Kart ya da radyo sağ kenarda dursun
@@ -962,20 +964,23 @@ public class MainActivity extends Activity {
         idle = new FrameLayout(this);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
+        // Saatin parıltısı kutunun kenarında düz kesilmesin
+        idle.setClipChildren(false);
+        box.setClipChildren(false);
         idleClock = clock(136);
         box.addView(idleClock);
         idleDate = shadowText("", 26, true);
         idleDate.setTypeface(font("orta"));
-        idleDate.setPadding(dp(6), dp(4), 0, 0);
+        idleDate.setPadding(0, dp(12), 0, 0);
         box.addView(idleDate);
         idleWeather = shadowText("", 19, false);
         idleWeather.setTypeface(font("orta"));
-        idleWeather.setPadding(dp(6), dp(4), 0, 0);
+        idleWeather.setPadding(0, dp(4), 0, 0);
         box.addView(idleWeather);
 
         idleSong = new LinearLayout(this);
         idleSong.setGravity(Gravity.CENTER_VERTICAL);
-        idleSong.setPadding(dp(6), dp(22), 0, 0);
+        idleSong.setPadding(0, dp(22), 0, 0);
         idleArt = new ImageView(this);
         idleArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
         idleArt.setOutlineProvider(rounded(dp(10)));
@@ -1606,9 +1611,10 @@ public class MainActivity extends Activity {
         // Yer baştan en geniş rakama göre ayrılır: "00:41"den "00:42"ye geçerken son rakam kesilmesin
         float widest = 0;
         for (char c = '0'; c <= '9'; c++) widest = Math.max(widest, t.getPaint().measureText(String.valueOf(c)));
-        t.setMinWidth((int) Math.ceil(widest * 4 + t.getPaint().measureText(":")) + dp(8));
+        t.setMinWidth((int) Math.ceil(widest * 4 + t.getPaint().measureText(":")) + dp(20));
+        t.setPadding(dp(10), 0, dp(10), 0);
         // Rakamın sol boşluğu kadar geri çek: saat, adın hizasında başlasın
-        t.setTranslationX(-sizeSp * getResources().getDisplayMetrics().scaledDensity * 0.05f);
+        t.setTranslationX(-sizeSp * getResources().getDisplayMetrics().scaledDensity * 0.045f - dp(10));
         t.addOnLayoutChangeListener((v, l, top, right, b, ol, ot, or, ob) -> {
             if (b - top != ob - ot) paintClock(t);
         });
