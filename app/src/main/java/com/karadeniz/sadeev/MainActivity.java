@@ -38,11 +38,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
-import android.text.SpannableString;
-import android.text.Spanned;
-import android.text.TextPaint;
 import android.text.TextUtils;
-import android.text.style.MetricAffectingSpan;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -116,9 +112,9 @@ public class MainActivity extends Activity {
     private static final float[] TILE_ALPHA = {1f, 0.86f, 0.7f};
     private static final String[] TILE_CLEAR = {"Kapalı", "Az", "Çok"};
     private static final int TILE_RADIUS = 14;
-    private static final int CARD_W = 384;
-    private static final int CARD_H = 144;
-    private static final int CARD_RADIUS = 22;
+    private static final int CARD_W = 300;
+    private static final int CARD_H = 108;
+    private static final int CARD_RADIUS = 18;
 
     private static final int INK = Color.parseColor("#0F1B2E");
     private static final Locale TR = new Locale("tr", "TR");
@@ -442,6 +438,15 @@ public class MainActivity extends Activity {
         versionButton = ver;
         brand.addView(name);
         brand.addView(ver);
+        // Aynı satırda tarih ve hava
+        dateView = shadowText("", 15, true);
+        dateView.setTypeface(font("orta"));
+        LinearLayout.LayoutParams tlp = wrap();
+        tlp.leftMargin = dp(14);
+        brand.addView(dateView, tlp);
+        LinearLayout.LayoutParams wlp = wrap();
+        wlp.leftMargin = dp(8);
+        brand.addView(weatherView(), wlp);
         FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP | Gravity.START);
@@ -479,25 +484,13 @@ public class MainActivity extends Activity {
         hlp.setMargins(0, dp(18), dp(34), 0);
         root.addView(headerPill, hlp);
 
-        // Adın hemen altında: büyük saat, tarih ve hava; sağda radyo ya da çalan müzik
+        // Adın hemen altında büyük saat; sağda radyo ya da çalan müzik
         LinearLayout time = new LinearLayout(this);
         time.setPadding(dp(48), 0, dp(48), 0);
-        clockView = shadowText("", 84, false);
-        clockView.setIncludeFontPadding(false);
-        // Rakamın sol boşluğu kadar geri çek: saat, adın ve tarihin hizasında başlasın
-        clockView.setTranslationX(-dp(4));
-        LinearLayout beside = new LinearLayout(this);
-        beside.setOrientation(LinearLayout.VERTICAL);
-        beside.addView(clockView, wrap());
-        beside.setClipToPadding(false);
-        dateView = shadowText("", 19, true);
-        dateView.setTypeface(font("orta"));
-        beside.addView(dateView, wrap());
-        LinearLayout.LayoutParams wlp = wrap();
-        // Seçilince beliren zemin taşsın, yazı tarihin hizasında kalsın
-        wlp.leftMargin = -dp(10);
-        beside.addView(weatherView(), wlp);
-        time.addView(beside, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        clockView = clock(88);
+        time.addView(clockView, wrap());
+        // Kart ya da radyo sağ kenarda dursun
+        time.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
         time.setClipChildren(false);
         time.setClipToPadding(false);
         time.addView(mediaView());
@@ -624,6 +617,8 @@ public class MainActivity extends Activity {
                 // Bu arada başka arka plan seçildiyse eskisini gösterme
                 if (b == null || !wallShown.equals(key)) return;
                 panelColor = tone;
+                paintClock(clockView);
+                paintClock(idleClock);
                 fadeTo(b);
             });
         });
@@ -779,7 +774,7 @@ public class MainActivity extends Activity {
         weatherBox.setClickable(true);
         weatherIcon = new ImageView(this);
         weatherBox.addView(weatherIcon, new LinearLayout.LayoutParams(dp(20), dp(20)));
-        weatherText = shadowText("", 16, true);
+        weatherText = shadowText("", 15, true);
         weatherText.setTypeface(font("orta"));
         weatherText.setEllipsize(TextUtils.TruncateAt.END);
         weatherText.setPadding(dp(8), 0, 0, 0);
@@ -798,12 +793,9 @@ public class MainActivity extends Activity {
         weatherNow = h;
         if (h == null && weatherBox.hasFocus()) focusFirstTile();
         weatherBox.setVisibility(h == null ? View.GONE : View.VISIBLE);
-        mediaCover.setNextFocusLeftId(h == null ? mediaCover.getId() : weatherBox.getId());
-        radioPill.setNextFocusLeftId(h == null ? radioPill.getId() : weatherBox.getId());
         if (h == null) return;
         weatherIcon.setImageResource(h.simge);
-        weatherText.setText("Akşehir " + h.derece + "°, " + h.durum.toLowerCase(TR)
-                + "   " + h.enYuksek + "° / " + h.enDusuk + "°");
+        weatherText.setText("Akşehir " + h.derece + "°, " + h.durum.toLowerCase(TR));
         weatherBox.setContentDescription("Saatlik hava, " + weatherText.getText());
     }
 
@@ -967,9 +959,7 @@ public class MainActivity extends Activity {
         idle = new FrameLayout(this);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        idleClock = shadowText("", 132, false);
-        idleClock.setTranslationX(-dp(1));
-        idleClock.setIncludeFontPadding(false);
+        idleClock = clock(136);
         box.addView(idleClock);
         idleDate = shadowText("", 26, true);
         idleDate.setTypeface(font("orta"));
@@ -1030,7 +1020,7 @@ public class MainActivity extends Activity {
         String minute = clockView.getText().toString();
         if (!minute.equals(idleMinute)) {
             idleMinute = minute;
-            idleClock.setText(clockText(minute));
+            idleClock.setText(minute);
             idleDate.setText(dateView.getText());
             // Yazılar saatlerce aynı noktada durup ekranda iz bırakmasın
             View box = idle.getChildAt(0);
@@ -1121,16 +1111,16 @@ public class MainActivity extends Activity {
         mediaCover.setClickable(true);
         mediaCover.setNextFocusLeftId(mediaCover.getId());
         mediaArt = new ImageView(this);
-        mediaCover.addView(mediaArt, new FrameLayout.LayoutParams(dp(56), dp(56), Gravity.CENTER));
-        mediaCoverName = panelText("", 12, true);
+        mediaCover.addView(mediaArt, new FrameLayout.LayoutParams(dp(42), dp(42), Gravity.CENTER));
+        mediaCoverName = panelText("", 10, true);
         mediaCoverName.setSingleLine(true);
         mediaCoverName.setEllipsize(TextUtils.TruncateAt.END);
-        mediaCoverName.setPadding(dp(10), dp(4), dp(10), dp(4));
+        mediaCoverName.setPadding(dp(8), dp(3), dp(8), dp(3));
         mediaCoverName.setBackground(roundRect(Color.argb(190, 0, 0, 0), 0, dp(12)));
         mediaCoverName.setAlpha(0f);
         FrameLayout.LayoutParams nlp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        nlp.setMargins(dp(8), 0, dp(8), dp(10));
+        nlp.setMargins(dp(5), 0, dp(5), dp(7));
         mediaCover.addView(mediaCoverName, nlp);
         mediaCover.setOnClickListener(v -> openMedia());
         mediaCover.setOnFocusChangeListener((v, on) -> {
@@ -1143,15 +1133,15 @@ public class MainActivity extends Activity {
         side.setOrientation(LinearLayout.VERTICAL);
         side.setClipChildren(false);
         side.setClipToPadding(false);
-        side.setPadding(dp(12), dp(4), dp(18), 0);
-        mediaTitle = panelText("", 17, true);
+        side.setPadding(dp(8), dp(4), dp(14), 0);
+        mediaTitle = panelText("", 14, true);
         mediaTitle.setSingleLine(true);
         // Uzun şarkı adı kayarak okunur
         mediaTitle.setEllipsize(TextUtils.TruncateAt.MARQUEE);
         mediaTitle.setMarqueeRepeatLimit(3);
         mediaTitle.setSelected(true);
         side.addView(mediaTitle);
-        mediaArtist = panelText("", 13, false);
+        mediaArtist = panelText("", 11, false);
         mediaArtist.setSingleLine(true);
         mediaArtist.setEllipsize(TextUtils.TruncateAt.END);
         mediaArtist.setAlpha(0.8f);
@@ -1159,8 +1149,8 @@ public class MainActivity extends Activity {
 
         LinearLayout progress = new LinearLayout(this);
         progress.setGravity(Gravity.CENTER_VERTICAL);
-        mediaAt = panelText("", 11, false);
-        mediaLength = panelText("", 11, false);
+        mediaAt = panelText("", 9, false);
+        mediaLength = panelText("", 9, false);
         FrameLayout bar = new FrameLayout(this);
         bar.setBackground(roundRect(Color.argb(70, 255, 255, 255), 0, dp(2)));
         bar.setOutlineProvider(rounded(dp(2)));
@@ -1170,16 +1160,16 @@ public class MainActivity extends Activity {
         mediaFill.setPivotX(0);
         mediaFill.setScaleX(0);
         bar.addView(mediaFill);
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, dp(4), 1f);
-        blp.setMargins(dp(8), 0, dp(8), 0);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, dp(3), 1f);
+        blp.setMargins(dp(5), 0, dp(5), 0);
         mediaLength.setGravity(Gravity.END);
-        progress.addView(mediaAt, new LinearLayout.LayoutParams(dp(30), ViewGroup.LayoutParams.WRAP_CONTENT));
+        progress.addView(mediaAt, new LinearLayout.LayoutParams(dp(25), ViewGroup.LayoutParams.WRAP_CONTENT));
         progress.addView(bar, blp);
-        progress.addView(mediaLength, new LinearLayout.LayoutParams(dp(30), ViewGroup.LayoutParams.WRAP_CONTENT));
+        progress.addView(mediaLength, new LinearLayout.LayoutParams(dp(25), ViewGroup.LayoutParams.WRAP_CONTENT));
         mediaBar = progress;
         LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        plp.topMargin = dp(5);
+        plp.topMargin = dp(2);
         side.addView(progress, plp);
 
         LinearLayout keys = new LinearLayout(this);
@@ -1204,7 +1194,7 @@ public class MainActivity extends Activity {
         next.setNextFocusRightId(next.getId());
         LinearLayout.LayoutParams klp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        klp.topMargin = dp(4);
+        klp.topMargin = dp(3);
         side.addView(keys, klp);
         mediaCard.addView(side, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
@@ -1217,7 +1207,7 @@ public class MainActivity extends Activity {
     }
 
     private TextView keyName(String s) {
-        TextView t = panelText(s, 11, true);
+        TextView t = panelText(s, 9, true);
         t.setAlpha(0f);
         return t;
     }
@@ -1235,7 +1225,7 @@ public class MainActivity extends Activity {
         b.setClickable(true);
         b.setOnClickListener(click);
         icon.setImageResource(res);
-        b.addView(icon, new FrameLayout.LayoutParams(dp(main ? 24 : 20), dp(main ? 24 : 20), Gravity.CENTER));
+        b.addView(icon, new FrameLayout.LayoutParams(dp(main ? 19 : 16), dp(main ? 19 : 16), Gravity.CENTER));
         View.OnFocusChangeListener f = (v, on) -> {
             b.setBackground(on || main ? roundRect(on ? Color.WHITE : Color.argb(50, 255, 255, 255), 0, dp(20)) : null);
             icon.setColorFilter(on ? INK : Color.WHITE, PorterDuff.Mode.SRC_IN);
@@ -1245,9 +1235,9 @@ public class MainActivity extends Activity {
         };
         b.setOnFocusChangeListener(f);
         f.onFocusChange(b, false);
-        cell.addView(b, new LinearLayout.LayoutParams(dp(38), dp(38)));
+        cell.addView(b, new LinearLayout.LayoutParams(dp(29), dp(29)));
         LinearLayout.LayoutParams nlp = wrap();
-        nlp.topMargin = dp(2);
+        nlp.topMargin = dp(1);
         cell.addView(name, nlp);
         keys.addView(cell, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         return b;
@@ -1302,11 +1292,11 @@ public class MainActivity extends Activity {
         setIfNew(mediaCoverName, radio ? "Radyoyu kapat" : known ? "Uygulamayı aç" : p.izinVar ? "Çalan müzik" : "Şarkı adını göster");
         setIfNew(mediaPlayName, p.caliyor ? "Duraklat" : "Oynat");
         mediaPlayIcon.setImageResource(p.caliyor ? R.drawable.ios_duraklat : R.drawable.ios_cal);
-        mediaBar.setVisibility(p.sureMs > 0 ? View.VISIBLE : View.INVISIBLE);
+        mediaBar.setVisibility(p.sureMs > 0 ? View.VISIBLE : View.GONE);
         if (p.sureMs > 0) {
             long at = Math.max(0, Math.min(p.sureMs, p.konumMs));
             mediaFill.setScaleX(at / (float) p.sureMs);
-            timeWidth(dp(p.sureMs >= 3600000 ? 46 : 30));
+            timeWidth(dp(p.sureMs >= 3600000 ? 38 : 25));
             setIfNew(mediaAt, time(at));
             setIfNew(mediaLength, time(p.sureMs));
         }
@@ -1540,7 +1530,7 @@ public class MainActivity extends Activity {
         // Odak görünmez olacak düğmede kalmasın
         if (!show && updateChip.hasFocus()) focusFirstTile();
         updateChip.setVisibility(show ? View.VISIBLE : View.GONE);
-        updateText.setText(a == Guncelleyici.Asama.HAZIR ? (text.endsWith("hazır") ? text + ", kurmak için OK" : text) : text);
+        updateText.setText(text);
     }
 
     private FrameLayout roundButton(final ImageView icon, int iconRes, final String label, View.OnClickListener click) {
@@ -1593,40 +1583,40 @@ public class MainActivity extends Activity {
 
     private static final Map<String, Typeface> FONTS = new HashMap<>();
 
-    /** Urbanist (SIL OFL): ince, orta, kalin */
+    /** Urbanist (SIL OFL): orta, kalin */
     private Typeface font(String weight) {
         Typeface t = FONTS.get(weight);
         if (t == null) {
-            t = Typeface.createFromAsset(getAssets(), "urbanist_" + weight + ".ttf");
+            t = Typeface.createFromAsset(getAssets(), (weight.equals("saat") ? "tenor_rakam" : "urbanist_" + weight) + ".ttf");
             FONTS.put(weight, t);
         }
         return t;
     }
 
-    /** Saat kalın, dakika ince yazılır. */
-    private CharSequence clockText(String time) {
-        SpannableString t = new SpannableString(time);
-        t.setSpan(new FontSpan(font("kalin")), 0, 2, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        t.setSpan(new FontSpan(font("ince")), 2, time.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    /** Tenor Sans (SIL OFL) rakamlar; rengi beyazdan duvar kâğıdının açık tonuna geçer. */
+    private TextView clock(int sizeSp) {
+        final TextView t = shadowText("", sizeSp, false);
+        t.setTypeface(font("saat"));
+        t.setIncludeFontPadding(false);
+        t.setLetterSpacing(0.01f);
+        // Rakamın sol boşluğu kadar geri çek: saat, adın hizasında başlasın
+        t.setTranslationX(-sizeSp * getResources().getDisplayMetrics().scaledDensity * 0.05f);
+        t.addOnLayoutChangeListener((v, l, top, right, b, ol, ot, or, ob) -> {
+            if (b - top != ob - ot) paintClock(t);
+        });
         return t;
     }
 
-    private static final class FontSpan extends MetricAffectingSpan {
-        private final Typeface font;
-
-        FontSpan(Typeface f) {
-            font = f;
-        }
-
-        @Override
-        public void updateMeasureState(TextPaint p) {
-            p.setTypeface(font);
-        }
-
-        @Override
-        public void updateDrawState(TextPaint p) {
-            p.setTypeface(font);
-        }
+    private void paintClock(TextView t) {
+        if (t == null || t.getHeight() == 0) return;
+        float[] hsv = new float[3];
+        Color.colorToHSV(panelColor, hsv);
+        hsv[1] = Math.max(0.1f, Math.min(0.34f, hsv[1] * 0.7f));
+        hsv[2] = 1f;
+        float h = t.getHeight();
+        t.getPaint().setShader(new LinearGradient(0, h * 0.3f, 0, h * 0.85f, Color.WHITE, Color.HSVToColor(hsv),
+                Shader.TileMode.CLAMP));
+        t.invalidate();
     }
 
     private TextView shadowText(String s, int sizeSp, boolean bold) {
@@ -1924,6 +1914,7 @@ public class MainActivity extends Activity {
         radioPill.setFocusable(true);
         radioPill.setClickable(true);
         radioPill.setNextFocusRightId(radioPill.getId());
+        radioPill.setNextFocusLeftId(radioPill.getId());
         radioLogo = new ImageView(this);
         radioLogo.setOutlineProvider(rounded(dp(9)));
         radioLogo.setClipToOutline(true);
@@ -1993,7 +1984,6 @@ public class MainActivity extends Activity {
     private void showRadioPill(boolean show) {
         refreshRadioPill();
         radioPill.setVisibility(show ? View.VISIBLE : View.GONE);
-        weatherBox.setNextFocusRightId(show ? radioPill.getId() : mediaCover.getId());
     }
 
     private void playRadio() {
@@ -2298,6 +2288,7 @@ public class MainActivity extends Activity {
         shelf.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         updateChip.setFocusable(false);
         versionButton.setFocusable(false);
+        weatherBox.setFocusable(false);
         panel = v;
     }
 
@@ -2315,6 +2306,7 @@ public class MainActivity extends Activity {
         shelf.setAlpha(1f);
         shelf.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
         headerPill.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+        weatherBox.setFocusable(true);
         View back = panelReturn == null ? null
                 // Listeden satır eklenmiş ya da kaldırılmış olabilir: ekrandaki satırda kalınır
                 : String.valueOf(panelReturn.getTag()).startsWith(TAG_ADD) ? findTile(TAG_ADD + shownRow)
@@ -3169,7 +3161,7 @@ public class MainActivity extends Activity {
     private void updateClock() {
         if (clockView == null) return;
         String now = new SimpleDateFormat("HH:mm", TR).format(new Date());
-        if (!now.contentEquals(clockView.getText())) clockView.setText(clockText(now));
+        if (!now.contentEquals(clockView.getText())) clockView.setText(now);
         dateView.setText(new SimpleDateFormat("d MMMM EEEE", TR).format(new Date()));
         updateIdle();
     }
