@@ -125,7 +125,7 @@ public class MainActivity extends Activity {
         super.onPause();
         media.dur();
         handler.removeCallbacks(clockTick);
-        handler.removeCallbacks(bostaEkrani.idleStart);
+        bostaEkrani.cancelTimers();
         bostaEkrani.stopIdle();
         // Ekrandan çıkınca telefona açılan kapı da kapansın
         if (duvarSecici.phone != null) yanPanel.closePanel();
@@ -187,6 +187,11 @@ public class MainActivity extends Activity {
         boolean fresh = e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0;
         if (swallowKey != 0 && k == swallowKey && !fresh) {
             if (e.getAction() == KeyEvent.ACTION_UP) swallowKey = 0;
+            return true;
+        }
+        // Tablo duvardayken sol ve sağ tuşları çerçeveyi değiştirir
+        if (bostaEkrani.tabloOpen() && (k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT)) {
+            if (fresh) bostaEkrani.stepFrame(k == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1);
             return true;
         }
         // Ses ve müzik tuşları boşta ekranını kapatmaz; diğer ilk tuş yalnızca ana ekranı geri getirir

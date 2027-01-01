@@ -25,16 +25,18 @@ final class Ayarlar extends Bolum {
         }));
         list.addView(panelRow(ev.getDrawable(R.drawable.ios_saat), true,
                 "Boşta ekranı: " + minutes(ev.prefs.getInt(BostaEkrani.KEY_IDLE_MIN, BostaEkrani.IDLE_DEFAULT)), ev.bostaEkrani::showIdleSettings));
+        list.addView(panelRow(ev.getDrawable(R.drawable.ios_resim), true, "Tablo modu: " + ev.bostaEkrani.tabloState(),
+                ev.bostaEkrani::showTabloSettings));
         list.addView(panelRow(ev.getDrawable(R.drawable.ios_resim), true, "Arka plan", ev.duvarSecici::showWallpaperPicker));
         Radyolar.Istasyon radio = Radyolar.secili(ev.prefs);
         list.addView(panelRow(ev.getDrawable(R.drawable.ios_radyo), true,
                 "Radyo: " + (radio == null ? "seçilmedi" : radio.ad), () -> ev.radyoBolumu.showRadioPicker("")));
         final int size = ev.prefs.getInt(Kutucuklar.KEY_TILE_SIZE, 0);
         list.addView(panelRow(ev.getDrawable(R.drawable.ios_satir), true, "Kutucuk boyutu: " + Kutucuklar.TILE_SIZE[size],
-                () -> nextTileLook(Kutucuklar.KEY_TILE_SIZE, size, 4)));
+                () -> nextTileLook(Kutucuklar.KEY_TILE_SIZE, size, 5)));
         final int clear = ev.prefs.getInt(Kutucuklar.KEY_TILE_ALPHA, 1);
         list.addView(panelRow(ev.getDrawable(R.drawable.ios_satir), true, "Kutucuk saydamlığı: " + Kutucuklar.TILE_CLEAR[clear],
-                () -> nextTileLook(Kutucuklar.KEY_TILE_ALPHA, clear, 5)));
+                () -> nextTileLook(Kutucuklar.KEY_TILE_ALPHA, clear, 6)));
         list.getChildAt(focus).requestFocus();
     }
 
