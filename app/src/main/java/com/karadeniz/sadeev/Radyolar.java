@@ -1,0 +1,180 @@
+/*
+ * Karadeniz Launcher — radyo listesi (radio-browser.info) ve ana ekrana eklenen radyolar
+ * Mehmet Karadeniz, 2026-2027
+ */
+package com.karadeniz.sadeev;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+final class Radyolar {
+
+    static final class Istasyon {
+        String id, ad, url, logo;
+    }
+
+    /** Ana ekran sıralarında radyolar bu ekle başlar, uygulamalardan böyle ayrılır. */
+    static final String EK = "radyo:";
+
+    private static final String KAYIT = "radyolar";
+    /** Gönüllülerin sunucuları: biri yanıt vermezse sıradaki denenir. */
+    private static final String[] SUNUCULAR = {"de1", "de2", "fi1", "all"};
+    private static final int EN_COK = 200;
+    private static final int EN_BUYUK_LOGO = 2 * 1024 * 1024;
+
+    private Radyolar() {
+    }
+
+    // ------------------------------------------------------------------ rehber
+
+    /** Türkiye'deki radyolar, en çok dinlenen üstte. ara boşsa hepsi gelir. Arka planda çağrılır. */
+    static List<Istasyon> getir(String ara) throws IOException {
+        String yol = "/json/stations/search?countrycode=TR&hidebroken=true&order=clickcount&reverse=true&limit=" + EN_COK
+                + (ara.isEmpty() ? "" : "&name=" + URLEncoder.encode(ara, "UTF-8"));
+        IOException son = null;
+        for (String s : SUNUCULAR) {
+            try {
+                return coz(new String(indir("https://" + s + ".api.radio-browser.info" + yol, 8 * 1024 * 1024), "UTF-8"));
+            } catch (JSONException e) {
+                son = new IOException(e);
+            } catch (IOException e) {
+                son = e;
+            }
+        }
+        throw son;
+    }
+
+    private static List<Istasyon> coz(String json) throws JSONException {
+        List<Istasyon> l = new ArrayList<>();
+        Set<String> adlar = new HashSet<>();
+        JSONArray a = new JSONArray(json);
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.getJSONObject(i);
+            Istasyon r = new Istasyon();
+            r.id = EK + o.optString("stationuuid");
+            r.ad = o.optString("name").trim().replaceAll("\\s+", " ");
+            r.url = o.optString("url_resolved");
+            if (r.url.isEmpty()) r.url = o.optString("url");
+            r.logo = o.optString("favicon");
+            // Aynı radyo birkaç kez kayıtlı olabiliyor; en çok dinleneni kalsın
+            if (r.ad.isEmpty() || !r.url.startsWith("http") || !adlar.add(r.ad.toLowerCase(Locale.ROOT))) continue;
+            l.add(r);
+        }
+        return l;
+    }
+
+    /** Rehber, dinlenmeleri sayarak sıralıyor; çalınınca haber verilir. */
+    static void dinlendi(String id) {
+        try {
+            indir("https://" + SUNUCULAR[0] + ".api.radio-browser.info/json/url/" + id.substring(EK.length()), 65536);
+        } catch (IOException ignored) {
+        }
+    }
+
+    private static byte[] indir(String adres, int enCok) throws IOException {
+        HttpURLConnection b = (HttpURLConnection) new URL(adres).openConnection();
+        b.setConnectTimeout(8000);
+        b.setReadTimeout(12000);
+        b.setRequestProperty("User-Agent", "KaradenizLauncher/3");
+        try (InputStream g = b.getInputStream()) {
+            ByteArrayOutputStream o = new ByteArrayOutputStream();
+            byte[] t = new byte[8192];
+            int n;
+            while ((n = g.read(t)) > 0) {
+                o.write(t, 0, n);
+                if (o.size() > enCok) throw new IOException("çok büyük");
+            }
+            return o.toByteArray();
+        } finally {
+            b.disconnect();
+        }
+    }
+
+    // ------------------------------------------------------------------ kayıtlı radyolar
+
+    private static JSONObject kayitlar(SharedPreferences p) {
+        try {
+            return new JSONObject(p.getString(KAYIT, "{}"));
+        } catch (JSONException e) {
+            return new JSONObject();
+        }
+    }
+
+    static Istasyon bul(SharedPreferences p, String id) {
+        JSONObject o = kayitlar(p).optJSONObject(id);
+        if (o == null) return null;
+        Istasyon r = new Istasyon();
+        r.id = id;
+        r.ad = o.optString("ad");
+        r.url = o.optString("url");
+        r.logo = o.optString("logo");
+        return r;
+    }
+
+    static void kaydet(SharedPreferences p, Istasyon r) {
+        JSONObject hepsi = kayitlar(p);
+        try {
+            hepsi.put(r.id, new JSONObject().put("ad", r.ad).put("url", r.url).put("logo", r.logo));
+        } catch (JSONException ignored) {
+        }
+        p.edit().putString(KAYIT, hepsi.toString()).apply();
+    }
+
+    static void sil(Context c, SharedPreferences p, String id) {
+        JSONObject hepsi = kayitlar(p);
+        hepsi.remove(id);
+        p.edit().putString(KAYIT, hepsi.toString()).apply();
+        logoDosyasi(c, id).delete();
+    }
+
+    private static File logoDosyasi(Context c, String id) {
+        return new File(c.getFilesDir(), "logo_" + id.substring(EK.length()).replaceAll("[^A-Za-z0-9-]", ""));
+    }
+
+    /** İndirilmiş logo; yoksa null. */
+    static Bitmap logo(Context c, String id) {
+        File f = logoDosyasi(c, id);
+        return f.isFile() ? BitmapFactory.decodeFile(f.getPath()) : null;
+    }
+
+    /** Arka planda çağrılır; logo alınıp küçültüldüyse true. */
+    static boolean logoIndir(Context c, Istasyon r) {
+        if (r.logo == null || !r.logo.startsWith("http")) return false;
+        try {
+            byte[] v = indir(r.logo, EN_BUYUK_LOGO);
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(v, 0, v.length, o);
+            o.inSampleSize = 1;
+            while (Math.max(o.outWidth, o.outHeight) / o.inSampleSize > 800) o.inSampleSize *= 2;
+            o.inJustDecodeBounds = false;
+            Bitmap b = BitmapFactory.decodeByteArray(v, 0, v.length, o);
+            if (b == null) return false;
+            try (FileOutputStream f = new FileOutputStream(logoDosyasi(c, r.id))) {
+                return b.compress(Bitmap.CompressFormat.PNG, 100, f);
+            }
+        } catch (IOException e) {
+            return false;
+        }
+    }
+}

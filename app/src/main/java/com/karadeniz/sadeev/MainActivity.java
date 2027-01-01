@@ -57,6 +57,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.text.Collator;
 import java.text.SimpleDateFormat;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -73,7 +76,7 @@ import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
 
-    private static final String PREFS = "sadeev";
+    static final String PREFS = "sadeev";
     /** Satırların uygulamaları: ilk satır, ikinci satır */
     private static final String[] KEY_FAVS = {"favs", "favs2"};
     private static final String KEY_ROW2 = "ikinci_satir";
@@ -88,6 +91,9 @@ public class MainActivity extends Activity {
     private static final String KEY_BACKGROUND = "arkada_calsin:";
     private static final String KEY_INBOX = "gelenleri_al";
     private static final int ASK_PHOTOS = 7;
+    private static final String KEY_IDLE_MIN = "bosta_dakika";
+    private static final int IDLE_DEFAULT = 3;
+    private static final int[] IDLE_MIN = {0, 1, 2, 3, 5, 10, 15, 30};
     private static final int[] SLIDE_MIN = {0, 1, 5, 10, 15, 30, 60, 120, 180, 360, 720, 1440};
     private static final String[] SLIDE_FROM = {"Hepsi", "Hazır olanlar", "Yüklenenler", "Seçtiklerim"};
     private static final int FROM_PICKS = 3;
@@ -172,6 +178,22 @@ public class MainActivity extends Activity {
     private Action panelBack;
     private PinInput pinInput;
     private boolean uploadsOpen;
+    private LinearLayout brand;
+    private View footer;
+    private HavaDurumu.Hava weatherNow;
+    /** Boşta ekranı; kapalıyken null */
+    private FrameLayout idle;
+    private TextView idleClock;
+    private TextView idleDate;
+    private TextView idleWeather;
+    private LinearLayout idleSong;
+    private ImageView idleArt;
+    private TextView idleTitle;
+    private TextView idleArtist;
+    private String idleMinute = "";
+    /** Boşta ekranını kapatan tuş; bırakılana kadar başka işe yaramasın */
+    private int swallowKey;
+    private final Runnable idleStart = this::startIdle;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Handler handler = new Handler(Looper.getMainLooper());
 
@@ -241,6 +263,7 @@ public class MainActivity extends Activity {
         handler.post(clockTick);
         buildRow(false);
         checkInbox();
+        restartIdle();
     }
 
     @Override
@@ -248,6 +271,8 @@ public class MainActivity extends Activity {
         super.onPause();
         media.dur();
         handler.removeCallbacks(clockTick);
+        handler.removeCallbacks(idleStart);
+        stopIdle();
         // Ekrandan çıkınca telefona açılan kapı da kapansın
         if (phone != null) closePanel();
     }
@@ -279,6 +304,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        stopIdle();
         receivePhotos(intent);
         if (panel != null) closePanel();
         focusFirstTile();
@@ -287,6 +313,20 @@ public class MainActivity extends Activity {
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
         int k = e.getKeyCode();
+        restartIdle();
+        boolean fresh = e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0;
+        if (swallowKey != 0 && k == swallowKey && !fresh) {
+            if (e.getAction() == KeyEvent.ACTION_UP) swallowKey = 0;
+            return true;
+        }
+        // Ses ve müzik tuşları boşta ekranını kapatmaz; diğer ilk tuş yalnızca ana ekranı geri getirir
+        if (idle != null && !isSoundKey(k)) {
+            if (fresh) {
+                swallowKey = k;
+                stopIdle();
+            }
+            return true;
+        }
         if (pinInput != null) {
             // PIN, kumandanın rakam tuşlarıyla da yazılır
             int d = k >= KeyEvent.KEYCODE_0 && k <= KeyEvent.KEYCODE_9 ? k - KeyEvent.KEYCODE_0
@@ -331,7 +371,7 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(400), Gravity.BOTTOM));
 
         // Sol üst: ad + sürüm (sade, küçük)
-        LinearLayout brand = new LinearLayout(this);
+        brand = new LinearLayout(this);
         brand.setOrientation(LinearLayout.HORIZONTAL);
         brand.setGravity(Gravity.CENTER_VERTICAL);
         TextView name = shadowText("Karadeniz Launcher", 16, true);
@@ -409,9 +449,13 @@ public class MainActivity extends Activity {
         LinearLayout beside = new LinearLayout(this);
         beside.setOrientation(LinearLayout.VERTICAL);
         beside.setPadding(dp(24), dp(6), 0, 0);
+        beside.setClipToPadding(false);
         dateView = shadowText("", 18, true);
         beside.addView(dateView, wrap());
-        beside.addView(weatherView(), wrap());
+        LinearLayout.LayoutParams wlp = wrap();
+        // Seçilince beliren zemin taşsın, yazı tarihin hizasında kalsın
+        wlp.leftMargin = -dp(10);
+        beside.addView(weatherView(), wlp);
         time.addView(beside, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         time.setClipChildren(false);
         time.setClipToPadding(false);
@@ -483,7 +527,7 @@ public class MainActivity extends Activity {
         root.addView(shelf, rlp);
 
         // Telif (çok küçük, sağ alt)
-        TextView footer = shadowText("Hava: Open-Meteo.com   © Mehmet Karadeniz, 2026-2027", 11, false);
+        footer = shadowText("Hava: Open-Meteo.com   © Mehmet Karadeniz, 2026-2027", 11, false);
         footer.setAlpha(0.7f);
         FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -675,24 +719,298 @@ public class MainActivity extends Activity {
 
     private View weatherView() {
         weatherBox = new LinearLayout(this);
+        weatherBox.setId(View.generateViewId());
         weatherBox.setGravity(Gravity.CENTER_VERTICAL);
-        weatherBox.setPadding(0, dp(4), 0, 0);
+        weatherBox.setPadding(dp(10), dp(4), dp(12), dp(4));
         weatherBox.setVisibility(View.GONE);
+        weatherBox.setFocusable(true);
+        weatherBox.setClickable(true);
         weatherIcon = new ImageView(this);
         weatherBox.addView(weatherIcon, new LinearLayout.LayoutParams(dp(20), dp(20)));
         weatherText = shadowText("", 15, true);
         weatherText.setEllipsize(TextUtils.TruncateAt.END);
         weatherText.setPadding(dp(8), 0, 0, 0);
         weatherBox.addView(weatherText);
+        weatherBox.setOnClickListener(v -> showForecast());
+        weatherBox.setOnFocusChangeListener((v, on) -> {
+            weatherBox.setBackground(on ? roundRect(Color.WHITE, 0, dp(16)) : null);
+            weatherText.setTextColor(on ? INK : Color.WHITE);
+            weatherText.setShadowLayer(on ? 0 : dp(4), 0, dp(1), Color.argb(140, 0, 0, 0));
+            weatherIcon.setColorFilter(on ? INK : Color.WHITE, PorterDuff.Mode.SRC_IN);
+        });
         return weatherBox;
     }
 
     private void showWeather(HavaDurumu.Hava h) {
+        weatherNow = h;
+        if (h == null && weatherBox.hasFocus()) focusFirstTile();
         weatherBox.setVisibility(h == null ? View.GONE : View.VISIBLE);
+        mediaCover.setNextFocusLeftId(h == null ? mediaCover.getId() : weatherBox.getId());
         if (h == null) return;
         weatherIcon.setImageResource(h.simge);
         weatherText.setText("Akşehir " + h.derece + "°, " + h.durum.toLowerCase(TR)
                 + "   " + h.enYuksek + "° / " + h.enDusuk + "°");
+        weatherBox.setContentDescription("Saatlik hava, " + weatherText.getText());
+    }
+
+    /** Saatlik ve 5 günlük tahmin. Sol ve sağ tuşları saatleri kaydırır. */
+    private void showForecast() {
+        HavaDurumu.Hava h = weatherNow;
+        if (h == null) return;
+        if (panel != null) root.removeView(panel);
+        else panelReturn = getCurrentFocus();
+        leavePanel();
+        shelf.setAlpha(0f);
+
+        FrameLayout shade = new FrameLayout(this);
+        shade.setBackgroundColor(Color.argb(120, 0, 0, 0));
+        shade.setClickable(true);
+        LinearLayout sheet = new LinearLayout(this);
+        sheet.setOrientation(LinearLayout.VERTICAL);
+        sheet.setPadding(0, dp(20), 0, dp(18));
+        GradientDrawable back = roundRect((panelColor & 0xFFFFFF) | 0xF0000000, 0, dp(CARD_RADIUS));
+        back.setStroke(1, Color.argb(50, 255, 255, 255));
+        sheet.setBackground(back);
+
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(dp(28), 0, dp(28), dp(14));
+        head.addView(tinted(h.simge), new LinearLayout.LayoutParams(dp(40), dp(40)));
+        TextView now = panelText(h.derece + "°", 40, false);
+        now.setIncludeFontPadding(false);
+        now.setPadding(dp(14), 0, dp(16), 0);
+        head.addView(now);
+        LinearLayout words = new LinearLayout(this);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.addView(panelText("Akşehir", 17, true));
+        TextView state = panelText(h.durum, 14, false);
+        state.setAlpha(0.8f);
+        words.addView(state);
+        head.addView(words);
+        sheet.addView(head);
+
+        final HorizontalScrollView hours = new HorizontalScrollView(this);
+        hours.setHorizontalScrollBarEnabled(false);
+        hours.setFocusable(true);
+        hours.setClipToPadding(false);
+        hours.setPadding(dp(16), 0, dp(16), 0);
+        hours.setHorizontalFadingEdgeEnabled(true);
+        hours.setFadingEdgeLength(dp(40));
+        if (Build.VERSION.SDK_INT >= 26) hours.setDefaultFocusHighlightEnabled(false);
+        LinearLayout line = new LinearLayout(this);
+        for (HavaDurumu.Dilim d : h.saatler) {
+            LinearLayout cell = new LinearLayout(this);
+            cell.setOrientation(LinearLayout.VERTICAL);
+            cell.setGravity(Gravity.CENTER_HORIZONTAL);
+            TextView t = panelText(d.ad, 13, line.getChildCount() == 0);
+            t.setAlpha(line.getChildCount() == 0 ? 1f : 0.8f);
+            cell.addView(t);
+            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(24), dp(24));
+            ilp.setMargins(0, dp(8), 0, dp(6));
+            cell.addView(tinted(d.simge), ilp);
+            cell.addView(panelText(d.derece + "°", 17, true));
+            cell.addView(rain(d.yagis));
+            line.addView(cell, new LinearLayout.LayoutParams(dp(58), ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        hours.addView(line);
+        sheet.addView(hours);
+
+        View rule = new View(this);
+        rule.setBackgroundColor(Color.argb(40, 255, 255, 255));
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+        rlp.setMargins(dp(28), dp(12), dp(28), dp(8));
+        sheet.addView(rule, rlp);
+
+        int low = Integer.MAX_VALUE, high = Integer.MIN_VALUE;
+        for (HavaDurumu.Dilim d : h.gunler) {
+            low = Math.min(low, d.enDusuk);
+            high = Math.max(high, d.derece);
+        }
+        for (HavaDurumu.Dilim d : h.gunler) {
+            LinearLayout day = new LinearLayout(this);
+            day.setGravity(Gravity.CENTER_VERTICAL);
+            day.setPadding(dp(28), 0, dp(28), 0);
+            day.addView(panelText(d.ad, 15, true), new LinearLayout.LayoutParams(dp(120), ViewGroup.LayoutParams.WRAP_CONTENT));
+            day.addView(tinted(d.simge), new LinearLayout.LayoutParams(dp(22), dp(22)));
+            TextView wet = rain(d.yagis);
+            wet.setPadding(dp(10), 0, 0, 0);
+            day.addView(wet, new LinearLayout.LayoutParams(dp(74), ViewGroup.LayoutParams.WRAP_CONTENT));
+            TextView min = panelText(d.enDusuk + "°", 15, false);
+            min.setAlpha(0.8f);
+            min.setGravity(Gravity.END);
+            day.addView(min, new LinearLayout.LayoutParams(dp(40), ViewGroup.LayoutParams.WRAP_CONTENT));
+            // Çubuk, günün sıcaklık aralığını beş günün tamamına göre gösterir
+            LinearLayout track = new LinearLayout(this);
+            track.setBackground(roundRect(Color.argb(45, 255, 255, 255), 0, dp(3)));
+            View bar = new View(this);
+            bar.setBackground(roundRect(Color.WHITE, 0, dp(3)));
+            track.addView(new View(this), new LinearLayout.LayoutParams(0, 1, d.enDusuk - low));
+            track.addView(bar, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, Math.max(0.5f, d.derece - d.enDusuk)));
+            track.addView(new View(this), new LinearLayout.LayoutParams(0, 1, high - d.derece));
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, dp(6), 1f);
+            tlp.setMargins(dp(14), 0, dp(14), 0);
+            day.addView(track, tlp);
+            day.addView(panelText(d.derece + "°", 15, true), new LinearLayout.LayoutParams(dp(40), ViewGroup.LayoutParams.WRAP_CONTENT));
+            sheet.addView(day, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(32)));
+        }
+        shade.addView(sheet, new FrameLayout.LayoutParams(dp(700), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        shade.setAlpha(0f);
+        shade.animate().alpha(1f).setDuration(140).start();
+        mount(shade);
+        hours.requestFocus();
+    }
+
+    private ImageView tinted(int res) {
+        ImageView i = new ImageView(this);
+        i.setImageResource(res);
+        i.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
+        return i;
+    }
+
+    /** Yağış ihtimali; düşükse yer kaplar ama görünmez. */
+    private TextView rain(int percent) {
+        TextView t = panelText("%" + percent, 12, true);
+        t.setTextColor(Color.parseColor("#9CCBFF"));
+        if (percent < 10) t.setVisibility(View.INVISIBLE);
+        return t;
+    }
+
+    // ------------------------------------------------------------------ boşta ekranı
+
+    private static boolean isSoundKey(int k) {
+        switch (k) {
+            case KeyEvent.KEYCODE_VOLUME_UP:
+            case KeyEvent.KEYCODE_VOLUME_DOWN:
+            case KeyEvent.KEYCODE_VOLUME_MUTE:
+            case KeyEvent.KEYCODE_MUTE:
+            case KeyEvent.KEYCODE_MEDIA_PLAY:
+            case KeyEvent.KEYCODE_MEDIA_PAUSE:
+            case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
+            case KeyEvent.KEYCODE_MEDIA_STOP:
+            case KeyEvent.KEYCODE_MEDIA_NEXT:
+            case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private void restartIdle() {
+        handler.removeCallbacks(idleStart);
+        int min = prefs.getInt(KEY_IDLE_MIN, IDLE_DEFAULT);
+        if (min > 0) handler.postDelayed(idleStart, min * 60000L);
+    }
+
+    /** Kutucuklar ve düğmeler gider; duvar kâğıdı, büyük saat ve çalan şarkı kalır. */
+    private void startIdle() {
+        if (idle != null) return;
+        // Açık panel varken (QR, liste) bekle
+        if (panel != null) {
+            restartIdle();
+            return;
+        }
+        idle = new FrameLayout(this);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        idleClock = shadowText("", 132, false);
+        idleClock.setTypeface(Typeface.create("sans-serif-thin", Typeface.NORMAL));
+        idleClock.setIncludeFontPadding(false);
+        box.addView(idleClock);
+        idleDate = shadowText("", 24, true);
+        idleDate.setPadding(dp(6), dp(4), 0, 0);
+        box.addView(idleDate);
+        idleWeather = shadowText("", 18, false);
+        idleWeather.setPadding(dp(6), dp(4), 0, 0);
+        box.addView(idleWeather);
+
+        idleSong = new LinearLayout(this);
+        idleSong.setGravity(Gravity.CENTER_VERTICAL);
+        idleSong.setPadding(dp(6), dp(22), 0, 0);
+        idleArt = new ImageView(this);
+        idleArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        idleArt.setOutlineProvider(rounded(dp(10)));
+        idleArt.setClipToOutline(true);
+        idleSong.addView(idleArt, new LinearLayout.LayoutParams(dp(60), dp(60)));
+        LinearLayout words = new LinearLayout(this);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.setPadding(dp(16), 0, 0, 0);
+        idleTitle = shadowText("", 20, true);
+        idleTitle.setEllipsize(TextUtils.TruncateAt.END);
+        idleArtist = shadowText("", 15, false);
+        idleArtist.setEllipsize(TextUtils.TruncateAt.END);
+        words.addView(idleTitle);
+        words.addView(idleArtist);
+        idleSong.addView(words, new LinearLayout.LayoutParams(dp(560), ViewGroup.LayoutParams.WRAP_CONTENT));
+        box.addView(idleSong);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.START);
+        lp.setMargins(dp(56), 0, 0, dp(52));
+        idle.addView(box, lp);
+        idle.setAlpha(0f);
+        root.addView(idle, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        idleMinute = "";
+        updateIdle();
+        idle.animate().alpha(1f).setDuration(700).start();
+        for (View v : homeParts()) v.animate().alpha(0f).setDuration(500).start();
+    }
+
+    private void stopIdle() {
+        if (idle == null) return;
+        final View old = idle;
+        idle = null;
+        old.animate().alpha(0f).setDuration(200).withEndAction(() -> root.removeView(old)).start();
+        for (View v : homeParts()) v.animate().alpha(v == footer ? 0.7f : 1f).setDuration(200).start();
+    }
+
+    private View[] homeParts() {
+        return new View[]{shelf, brand, headerPill, footer, focusedName};
+    }
+
+    private void updateIdle() {
+        if (idle == null) return;
+        String minute = clockView.getText().toString();
+        if (!minute.equals(idleMinute)) {
+            idleMinute = minute;
+            idleClock.setText(minute);
+            idleDate.setText(dateView.getText());
+            // Yazılar saatlerce aynı noktada durup ekranda iz bırakmasın
+            View box = idle.getChildAt(0);
+            box.setTranslationX((float) (Math.random() * dp(48)));
+            box.setTranslationY((float) (-Math.random() * dp(36)));
+        }
+        idleWeather.setText(weatherNow == null ? "" : "Akşehir " + weatherNow.derece + "°, " + weatherNow.durum.toLowerCase(TR));
+        Calan.Parca p = mediaNow;
+        boolean song = p != null && p.caliyor;
+        idleSong.setVisibility(song ? View.VISIBLE : View.GONE);
+        if (!song) return;
+        setIfNew(idleTitle, mediaTitle.getText().toString());
+        setIfNew(idleArtist, p.paket == null ? "" : mediaArtist.getText().toString());
+        idleArt.setVisibility(p.kapak == null ? View.GONE : View.VISIBLE);
+        if (p.kapak != null) idleArt.setImageBitmap(p.kapak);
+    }
+
+    private void showIdleSettings() {
+        LinearLayout list = openPanel("Boşta ekranı", "Kumandaya dokunulmayınca yalnız saat, hava ve çalan şarkı kalır.");
+        panelBack = this::showWallpaperPicker;
+        list.addView(panelRow(getDrawable(R.drawable.ios_cal), true, "Şimdi göster", () -> {
+            closePanel();
+            startIdle();
+        }));
+        int now = prefs.getInt(KEY_IDLE_MIN, IDLE_DEFAULT);
+        final List<ImageView> marks = new ArrayList<>();
+        for (final int m : IDLE_MIN) {
+            final ImageView mark = mark(m == now);
+            marks.add(mark);
+            LinearLayout r = panelRow(getDrawable(R.drawable.ios_saat), true, minutes(m), () -> {
+                prefs.edit().putInt(KEY_IDLE_MIN, m).apply();
+                for (ImageView i : marks) i.setVisibility(i == mark ? View.VISIBLE : View.INVISIBLE);
+                restartIdle();
+            });
+            r.addView(mark, new LinearLayout.LayoutParams(dp(18), dp(18)));
+            list.addView(r);
+        }
+        list.getChildAt(0).requestFocus();
     }
 
     // ------------------------------------------------------------------ çalan müzik
@@ -852,7 +1170,9 @@ public class MainActivity extends Activity {
 
     private void showMedia(Calan.Parca p) {
         mediaNow = p;
+        markRadios();
         if (p == null) {
+            updateIdle();
             if (mediaCard.getVisibility() == View.GONE) return;
             // Odak görünmez olacak düğmede kalmasın
             if (mediaCard.hasFocus()) focusFirstTile();
@@ -864,8 +1184,9 @@ public class MainActivity extends Activity {
         String app = known ? labelOf(p.paket) : "";
         setIfNew(mediaTitle, !known ? (p.caliyor ? "Müzik çalıyor" : "Müzik duraklatıldı") : p.ad != null ? p.ad : app);
         setIfNew(mediaArtist, !known ? (p.izinVar ? "Şarkı adı bildirilmedi" : "Şarkı adı için nota simgesinde OK'a bas") : p.sanatci != null ? p.sanatci : app);
-        mediaCover.setContentDescription(known ? app + " uygulamasını aç" : p.izinVar ? "Çalan müzik" : "Şarkı adını ve kapağını göster");
-        setIfNew(mediaCoverName, known ? "Uygulamayı aç" : p.izinVar ? "Çalan müzik" : "Şarkı adını göster");
+        mediaCover.setContentDescription(getPackageName().equals(p.paket) ? "Radyoyu kapat" : known ? app + " uygulamasını aç" : p.izinVar ? "Çalan müzik" : "Şarkı adını ve kapağını göster");
+        boolean radio = getPackageName().equals(p.paket);
+        setIfNew(mediaCoverName, radio ? "Radyoyu kapat" : known ? "Uygulamayı aç" : p.izinVar ? "Çalan müzik" : "Şarkı adını göster");
         setIfNew(mediaPlayName, p.caliyor ? "Duraklat" : "Oynat");
         mediaPlayIcon.setImageResource(p.caliyor ? R.drawable.ios_duraklat : R.drawable.ios_cal);
         mediaBar.setVisibility(p.sureMs > 0 ? View.VISIBLE : View.INVISIBLE);
@@ -883,6 +1204,7 @@ public class MainActivity extends Activity {
             mediaArtKey = key;
             showCover(p);
         }
+        updateIdle();
         if (mediaCard.getVisibility() == View.VISIBLE) return;
         mediaCard.setVisibility(View.VISIBLE);
         mediaCard.setAlpha(0f);
@@ -964,6 +1286,8 @@ public class MainActivity extends Activity {
         final String pkg = mediaNow.paket;
         if (pkg == null) {
             if (!mediaNow.izinVar) showMediaAccess();
+        } else if (pkg.equals(getPackageName())) {
+            RadyoCalar.kapat(this);
         }
         else if (locks.kilitli(pkg)) askPin(labelOf(pkg), () -> launch(pkg));
         else launch(pkg);
@@ -1166,9 +1490,10 @@ public class MainActivity extends Activity {
         for (int i = 0; i < row.length; i++) {
             row[i].removeAllViews();
             if (i == 1 && !two) continue;
-            for (String pkg : cleanFavorites(i)) row[i].addView(appTile(pkg));
+            for (String pkg : cleanFavorites(i)) row[i].addView(isRadio(pkg) ? radioTile(pkg) : appTile(pkg));
             row[i].addView(addTile(i));
         }
+        markRadios();
     }
 
     private void buildRow(boolean requestFocus) {
@@ -1340,6 +1665,169 @@ public class MainActivity extends Activity {
             }
         });
         return cell(tile);
+    }
+
+    // ------------------------------------------------------------------ radyo
+
+    private static boolean isRadio(String id) {
+        return id.startsWith(Radyolar.EK);
+    }
+
+    private View radioTile(final String id) {
+        final String label = labelOf(id);
+        FrameLayout tile = baseTile(id, label, false);
+        Bitmap logo = Radyolar.logo(this, id);
+        int c = iconColor(id, logo == null ? null : new BitmapDrawable(getResources(), logo));
+        // Logosu olmayan radyolar birbirinden ayrılsın
+        if (logo == null) c = Color.HSVToColor(new float[]{(id.hashCode() & 0x7fffffff) % 360, 0.5f, 0.36f});
+        tile.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{lighter(c), c}));
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER);
+        ImageView img = logo == null ? tinted(R.drawable.ios_radyo) : new ImageView(this);
+        if (logo != null) {
+            img.setImageBitmap(logo);
+            img.setOutlineProvider(rounded(dp(8)));
+            img.setClipToOutline(true);
+        }
+        box.addView(img, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        TextView t = panelText(label, 13, true);
+        t.setSingleLine(true);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(8), dp(4), dp(8), 0);
+        box.addView(t);
+        tile.addView(box, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        ImageView live = tinted(R.drawable.ios_duraklat);
+        live.setTag("caliyor");
+        live.setPadding(dp(6), dp(6), dp(6), dp(6));
+        live.setBackground(roundRect(Color.argb(190, 15, 27, 46), 0, dp(14)));
+        live.setVisibility(View.GONE);
+        FrameLayout.LayoutParams llp = new FrameLayout.LayoutParams(dp(28), dp(28), Gravity.TOP | Gravity.END);
+        llp.setMargins(0, dp(8), dp(8), 0);
+        tile.addView(live, llp);
+
+        tile.setOnClickListener(v -> toggleRadio(id));
+        tile.setOnLongClickListener(v -> {
+            showTileMenu(id);
+            return true;
+        });
+        tile.setOnKeyListener((v, keyCode, event) -> {
+            if (keyCode != KeyEvent.KEYCODE_MENU || event.getAction() != KeyEvent.ACTION_UP) return false;
+            showTileMenu(id);
+            return true;
+        });
+        return cell(tile);
+    }
+
+    private void toggleRadio(String id) {
+        if (id.equals(RadyoCalar.acik) && RadyoCalar.caliyor) {
+            RadyoCalar.kapat(this);
+            return;
+        }
+        // Home'a basılınca önceki müzik uygulaması sürdürülmeye çalışılmasın
+        lastLaunched = null;
+        RadyoCalar.cal(this, id);
+    }
+
+    /** Çalan radyonun kutucuğunda duraklatma işareti görünür. */
+    private void markRadios() {
+        for (String id : radyoSirasi(prefs)) {
+            View tile = findTile(id);
+            View live = tile == null ? null : tile.findViewWithTag("caliyor");
+            if (live != null) live.setVisibility(id.equals(RadyoCalar.acik) && RadyoCalar.caliyor ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    /** Radyo rehberi: en çok dinlenenler üstte. OK ile ana ekrana eklenir veya çıkarılır. */
+    private void showRadioPicker(final int target, final String query) {
+        final LinearLayout list = openPanel(query.isEmpty() ? "Radyolar" : "Radyo: " + query,
+                "OK ile ekle veya çıkar. Ana ekranda OK ile çalar.");
+        final View mine = panel;
+        panelBack = query.isEmpty() ? () -> showAppPicker(target) : () -> showRadioPicker(target, "");
+        list.addView(panelRow(getDrawable(R.drawable.ios_ara), true, "Radyo ara", () -> askRadioName(target)));
+        final TextView state = panelText("Liste alınıyor", 14, false);
+        state.setPadding(dp(12), dp(8), dp(12), dp(8));
+        list.addView(state);
+        list.getChildAt(0).requestFocus();
+        new Thread(() -> {
+            List<Radyolar.Istasyon> found = null;
+            try {
+                found = Radyolar.getir(query);
+            } catch (IOException ignored) {
+            }
+            final List<Radyolar.Istasyon> result = found;
+            handler.post(() -> {
+                if (panel != mine) return;
+                if (result == null || result.isEmpty()) {
+                    state.setText(result == null ? "Radyo listesi alınamadı. İnternet bağlantısını denetle, sonra yeniden aç."
+                            : "Bu adla radyo bulunamadı.");
+                    return;
+                }
+                list.removeView(state);
+                for (Radyolar.Istasyon r : result) list.addView(radioRow(r, target));
+                if (list.getChildAt(0).hasFocus()) list.getChildAt(1).requestFocus();
+            });
+        }, "radyo-listesi").start();
+    }
+
+    private View radioRow(final Radyolar.Istasyon r, final int target) {
+        final ImageView mark = mark(rowOf(r.id) >= 0);
+        LinearLayout v = panelRow(getDrawable(R.drawable.ios_radyo), true, r.ad, () -> {
+            boolean add = rowOf(r.id) < 0;
+            if (add) {
+                Radyolar.kaydet(prefs, r);
+                putInRow(r.id, target);
+                new Thread(() -> {
+                    if (Radyolar.logoIndir(this, r)) handler.post(this::refreshTiles);
+                }, "radyo-logo").start();
+            } else {
+                removeRadio(r.id);
+            }
+            mark.setVisibility(add ? View.VISIBLE : View.INVISIBLE);
+        });
+        v.addView(mark, new LinearLayout.LayoutParams(dp(18), dp(18)));
+        return v;
+    }
+
+    private void removeRadio(String id) {
+        if (id.equals(RadyoCalar.acik)) RadyoCalar.kapat(this);
+        putInRow(id, -1);
+        Radyolar.sil(this, prefs, id);
+        iconColors.remove(id);
+    }
+
+    private void askRadioName(final int target) {
+        LinearLayout list = openPanel("Radyo ara", "Adını yaz, klavyede Ara'ya bas.");
+        panelBack = () -> showRadioPicker(target, "");
+        final EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setTextSize(16);
+        input.setTextColor(Color.WHITE);
+        input.setHintTextColor(Color.argb(150, 255, 255, 255));
+        input.setHint("Radyo adı");
+        input.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_FULLSCREEN);
+        input.setBackground(roundRect(Color.argb(45, 255, 255, 255), 0, dp(12)));
+        input.setPadding(dp(14), dp(10), dp(14), dp(10));
+        final Action search = () -> {
+            String q = input.getText().toString().trim();
+            ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(input.getWindowToken(), 0);
+            if (!q.isEmpty()) showRadioPicker(target, q);
+        };
+        input.setOnEditorActionListener((v, id, e) -> {
+            if (e != null && e.getAction() != KeyEvent.ACTION_DOWN) return true;
+            search.run();
+            return true;
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(dp(8), 0, dp(8), dp(8));
+        list.addView(input, lp);
+        list.addView(panelRow(getDrawable(R.drawable.ios_ara), true, "Ara", search));
+        input.requestFocus();
+        input.postDelayed(() -> ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
+                .showSoftInput(input, InputMethodManager.SHOW_IMPLICIT), 200);
     }
 
     private final Map<String, Integer> iconColors = new HashMap<>();
@@ -1543,6 +2031,7 @@ public class MainActivity extends Activity {
         headerPill.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
         View back = panelReturn == null ? null
                 : panelReturn.getTag() != null ? findTile(panelReturn.getTag())
+                : panelReturn == weatherBox && weatherNow != null ? panelReturn
                 : panelReturn == mediaCover && mediaCard.getVisibility() == View.VISIBLE ? panelReturn
                 : panelReturn.getParent() == headerPill ? panelReturn : null;
         if (back == null || !back.requestFocus()) focusFirstTile();
@@ -1614,6 +2103,7 @@ public class MainActivity extends Activity {
             setSecondRow(!two);
             showAppPicker(two ? 0 : 1);
         }));
+        list.addView(panelRow(getDrawable(R.drawable.ios_radyo), true, "Radyo ekle", () -> showRadioPicker(target, "")));
         List<String> favs = getFavorites(target);
         List<String> other = getFavorites(1 - target);
         for (Map.Entry<String, String> e : allApps().entrySet()) {
@@ -1641,7 +2131,7 @@ public class MainActivity extends Activity {
             mark.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
             list.addView(r);
         }
-        list.getChildAt(Math.min(1, list.getChildCount() - 1)).requestFocus();
+        list.getChildAt(Math.min(2, list.getChildCount() - 1)).requestFocus();
     }
 
     /** Seçili arka planın bulunduğu listeyle açılır. */
@@ -1690,6 +2180,7 @@ public class MainActivity extends Activity {
             tabs.addView(done);
         } else {
             if (uploads) tabs.addView(chip("Gelen dosyaları al: " + (inboxOn() ? "Açık" : "Kapalı"), false, this::toggleInbox));
+            else tabs.addView(chip("Boşta ekranı: " + minutes(prefs.getInt(KEY_IDLE_MIN, IDLE_DEFAULT)), false, this::showIdleSettings));
             tabs.addView(send);
             tabs.addView(chip("Sırayla değiştir: " + minutes(prefs.getInt(KEY_SLIDE_MIN, 0)), false, this::showSlide));
         }
@@ -2180,7 +2671,9 @@ public class MainActivity extends Activity {
     }
 
     private void showTileMenu(final String pkg) {
-        LinearLayout list = openPanel(labelOf(pkg), "Kutucuğun yerini değiştir, kilitle veya kaldır.");
+        final boolean radio = isRadio(pkg);
+        LinearLayout list = openPanel(labelOf(pkg), radio ? "Kutucuğun yerini değiştir veya kaldır."
+                : "Kutucuğun yerini değiştir, kilitle veya kaldır.");
         list.addView(panelRow(getDrawable(R.drawable.ios_solok), true, "Sola taşı", new Action() {
             @Override
             public void run() { moveTile(pkg, -1); }
@@ -2196,6 +2689,19 @@ public class MainActivity extends Activity {
                 closePanel();
             }));
         }
+        if (!radio) addAppRows(list, pkg);
+        list.addView(panelRow(getDrawable(R.drawable.ios_cop), true, "Ana ekrandan kaldır", new Action() {
+            @Override
+            public void run() {
+                if (radio) removeRadio(pkg);
+                else putInRow(pkg, -1);
+                closePanel();
+            }
+        }));
+        list.getChildAt(0).requestFocus();
+    }
+
+    private void addAppRows(LinearLayout list, final String pkg) {
         final boolean background = inBackground(this, pkg);
         list.addView(panelRow(getDrawable(R.drawable.ios_nota), true,
                 "Home'da susarsa sürdür: " + (background ? "Açık" : "Kapalı"), () -> {
@@ -2211,14 +2717,6 @@ public class MainActivity extends Activity {
                 openAppInfo(pkg);
             }
         }));
-        list.addView(panelRow(getDrawable(R.drawable.ios_cop), true, "Ana ekrandan kaldır", new Action() {
-            @Override
-            public void run() {
-                putInRow(pkg, -1);
-                closePanel();
-            }
-        }));
-        list.getChildAt(0).requestFocus();
     }
 
     /** Panel açık kalır: birkaç adım taşımak için menüyü yeniden açmak gerekmez. */
@@ -2340,6 +2838,15 @@ public class MainActivity extends Activity {
         prefs.edit().putBoolean(KEY_INIT, true).apply();
     }
 
+    /** Ana ekrandaki radyolar, göründükleri sırayla */
+    static List<String> radyoSirasi(SharedPreferences p) {
+        List<String> l = new ArrayList<>();
+        for (String key : KEY_FAVS) {
+            for (String id : p.getString(key, "").split(",")) if (isRadio(id)) l.add(id);
+        }
+        return l;
+    }
+
     private List<String> getFavorites(int r) {
         List<String> out = new ArrayList<>();
         String raw = prefs.getString(KEY_FAVS[r], "");
@@ -2352,7 +2859,9 @@ public class MainActivity extends Activity {
     private List<String> cleanFavorites(int r) {
         List<String> favs = getFavorites(r);
         List<String> ok = new ArrayList<>();
-        for (String p : favs) if (launchIntent(p) != null) ok.add(p);
+        for (String p : favs) {
+            if (isRadio(p) ? Radyolar.bul(prefs, p) != null : launchIntent(p) != null) ok.add(p);
+        }
         if (ok.size() != favs.size()) saveFavorites(r, ok);
         return ok;
     }
@@ -2367,9 +2876,14 @@ public class MainActivity extends Activity {
         if (clockView == null) return;
         clockView.setText(new SimpleDateFormat("HH:mm", TR).format(new Date()));
         dateView.setText(new SimpleDateFormat("d MMMM EEEE", TR).format(new Date()));
+        updateIdle();
     }
 
     private String labelOf(String pkg) {
+        if (isRadio(pkg)) {
+            Radyolar.Istasyon radio = Radyolar.bul(prefs, pkg);
+            return radio == null ? "Radyo" : radio.ad;
+        }
         try {
             return pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString();
         } catch (PackageManager.NameNotFoundException e) {
