@@ -46,5 +46,5 @@ def med(ad): print(ad,re.findall(r'state=PlaybackState \{state=(\d)|description=
 
 
 
-ac();time.sleep(6);g('ana');bas('Ayarlar');bas('Boşta');bas('Şimdi');time.sleep(2);g('bosta')
-x=dok();print(re.findall(r'text="(\d\d:\d\d)"[^>]*bounds="([^"]*)"',x));time.sleep(60);g('bosta2')
+ac();time.sleep(5);bas('Ayarlar');bas('Arka plan');bas('Vadi');time.sleep(3);k(4);k(4);time.sleep(2);g('ana');bas('Ayarlar');bas('Boşta');bas('Şimdi');time.sleep(2);g('bosta')
+time.sleep(50);k(4);bas('Ayarlar');bas('Arka plan');g('secici')

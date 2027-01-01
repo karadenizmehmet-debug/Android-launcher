@@ -622,8 +622,6 @@ public class MainActivity extends Activity {
                 // Bu arada başka arka plan seçildiyse eskisini gösterme
                 if (b == null || !wallShown.equals(key)) return;
                 panelColor = tone;
-                paintClock(clockView);
-                paintClock(idleClock);
                 fadeTo(b);
             });
         });
@@ -1592,18 +1590,19 @@ public class MainActivity extends Activity {
     private Typeface font(String weight) {
         Typeface t = FONTS.get(weight);
         if (t == null) {
-            t = Typeface.createFromAsset(getAssets(), (weight.equals("saat") ? "tenor_rakam" : "urbanist_" + weight) + ".ttf");
+            t = Typeface.createFromAsset(getAssets(), (weight.equals("saat") ? "nunito_rakam" : "urbanist_" + weight) + ".ttf");
             FONTS.put(weight, t);
         }
         return t;
     }
 
-    /** Tenor Sans (SIL OFL) rakamlar; rengi beyazdan duvar kâğıdının açık tonuna geçer. */
+    /** Nunito (SIL OFL) rakamlar; buzlu cam gibi aşağı doğru saydamlaşır, arkadaki duvar kâğıdı görünür. */
     private TextView clock(int sizeSp) {
         final TextView t = shadowText("", sizeSp, false);
         t.setTypeface(font("saat"));
         t.setIncludeFontPadding(false);
-        t.setLetterSpacing(0.01f);
+        t.setLetterSpacing(-0.02f);
+        t.setShadowLayer(dp(7), 0, dp(2), Color.argb(80, 0, 0, 0));
         // Yer baştan en geniş rakama göre ayrılır: "00:41"den "00:42"ye geçerken son rakam kesilmesin
         float widest = 0;
         for (char c = '0'; c <= '9'; c++) widest = Math.max(widest, t.getPaint().measureText(String.valueOf(c)));
@@ -1618,13 +1617,9 @@ public class MainActivity extends Activity {
 
     private void paintClock(TextView t) {
         if (t == null || t.getHeight() == 0) return;
-        float[] hsv = new float[3];
-        Color.colorToHSV(panelColor, hsv);
-        hsv[1] = Math.max(0.1f, Math.min(0.34f, hsv[1] * 0.7f));
-        hsv[2] = 1f;
         float h = t.getHeight();
-        t.getPaint().setShader(new LinearGradient(0, h * 0.3f, 0, h * 0.85f, Color.WHITE, Color.HSVToColor(hsv),
-                Shader.TileMode.CLAMP));
+        t.getPaint().setShader(new LinearGradient(0, h * 0.1f, 0, h * 0.88f,
+                Color.argb(247, 255, 255, 255), Color.argb(140, 255, 255, 255), Shader.TileMode.CLAMP));
         t.invalidate();
     }
 
