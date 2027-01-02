@@ -37,6 +37,8 @@ final class DuvarSecici extends Bolum {
     boolean uploadsOpen;
     /** Seçim kipinin doldurduğu liste: arka plan sırası ya da tablo */
     private String pickKey = DuvarKagidi.KEY_SLIDE_PICKS;
+    /** Tablo için seçerken açık sekme "Ünlü tablolar" mı? */
+    private boolean famous;
 
     /** Seçim bitince sıra yalnız seçilenlerle döner; süre seçilmemişse sorulur. */
     private void finishPicking() {
@@ -93,11 +95,20 @@ final class DuvarSecici extends Bolum {
         strip.setClipChildren(false);
 
         final List<String> files = Fotograflar.listele(ev);
+        final boolean art = picking && !uploads && famous && pickKey.equals(TabloModu.KEY_PICKS);
         final TextView name = shadowText("", 15, true);
         LinearLayout tabs = new LinearLayout(ev);
         tabs.setGravity(Gravity.CENTER_VERTICAL);
         tabs.setPadding(dp(48), 0, dp(48), 0);
-        View presetTab = chip("Hazır olanlar", !uploads, () -> showWallpapers(false, true, picking, null));
+        View presetTab = chip("Hazır olanlar", !uploads && !art, () -> {
+            famous = false;
+            showWallpapers(false, true, picking, null);
+        });
+        View artTab = chip("Ünlü tablolar", art, () -> {
+            famous = true;
+            showWallpapers(false, true, picking, null);
+        });
+        if (picking && pickKey.equals(TabloModu.KEY_PICKS)) tabs.addView(artTab);
         View uploadTab = chip("Yüklenenler (" + files.size() + ")", uploads, () -> showWallpapers(true, true, picking, null));
         tabs.addView(presetTab);
         tabs.addView(uploadTab);
@@ -143,6 +154,10 @@ final class DuvarSecici extends Bolum {
                 thumbs.addView(v);
                 if (start.equals(DuvarKagidi.FILE_PREFIX + f)) first = v;
             }
+        } else if (art) {
+            for (Object[] w : DuvarKagidi.TABLOLAR) {
+                thumbs.addView(thumb(marks, name, (String) w[0], (String) w[1], resThumb((Integer) w[3], 1), chosen, counter));
+            }
         } else {
             thumbs.addView(pickable(picking, "", thumb(marks, name, "", "Gece dalgaları" + hint,
                     resThumb(R.drawable.wall_night, 4), chosen, counter)));
@@ -165,7 +180,7 @@ final class DuvarSecici extends Bolum {
         lp.bottomMargin = dp(30);
         shade.addView(strip, lp);
         ev.yanPanel.mount(shade);
-        (focusTab ? (uploads ? uploadTab : presetTab) : first).requestFocus();
+        (focusTab ? (uploads ? uploadTab : art ? artTab : presetTab) : first).requestFocus();
     }
 
     /** Büyüyen seçili kutucuk ekran kenarında kesilmesin; komşusu da biraz görünsün. */
@@ -202,7 +217,8 @@ final class DuvarSecici extends Bolum {
     /** Çerçevede duracak görseller arka plandan ayrı seçilir. */
     void pickForTablo() {
         pickKey = TabloModu.KEY_PICKS;
-        showWallpapers(!Fotograflar.listele(ev).isEmpty(), false, true, null);
+        famous = true;
+        showWallpapers(false, false, true, null);
     }
 
     private void startPicking(boolean uploads, String id) {

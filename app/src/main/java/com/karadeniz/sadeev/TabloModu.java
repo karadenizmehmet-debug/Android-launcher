@@ -1,12 +1,15 @@
 package com.karadeniz.sadeev;
 
 import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -24,11 +27,16 @@ final class TabloModu extends Bolum {
     private static final String KEY_NOW = "tablo_gorseli";
     private static final String KEY_STEP = "tablo_degisim";
     private static final String KEY_FILL = "tablo_sigdir";
-    private static final int[] MIN = {0, 3, 5, 10, 15, 30, 60};
+    private static final int[] MIN = {0, 1, 2, 3, 5, 10, 15, 30, 60};
     private static final int[] STEP = {0, 1, 5, 10, 30, 60, 180, 1440};
 
     /** Ekrandaki tablo; kapalıyken null */
     private Tablo tablo;
+    /** Çerçevenin ya da resmin adı; tuşa basıldığı anda değişir, boyamayı beklemez */
+    private TextView label;
+    private final Runnable hideLabel = () -> {
+        if (label != null) label.animate().alpha(0f).setDuration(300).start();
+    };
     /** Son istenen boyama; hızlı tuş basışlarında eskiler atlanır */
     private volatile int paintNo;
     private final Runnable start = this::show;
@@ -101,7 +109,15 @@ final class TabloModu extends Bolum {
         tablo.setAlpha(0f);
         idle.addView(tablo, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        paint(() -> {
+        label = panelText("", 18, true);
+        label.setPadding(dp(18), dp(9), dp(18), dp(9));
+        label.setBackground(roundRect(Color.argb(205, 15, 18, 24), 0, dp(22)));
+        label.setAlpha(0f);
+        FrameLayout.LayoutParams llp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        llp.bottomMargin = dp(76);
+        idle.addView(label, llp);
+        paint(1200, () -> {
             words.animate().alpha(0f).setDuration(800).start();
             tablo.animate().alpha(1f).setDuration(1200).start();
         });
@@ -111,11 +127,29 @@ final class TabloModu extends Bolum {
     /** Boşta ekranı kapanınca çağrılır. */
     void closed() {
         tablo = null;
+        label = null;
         ev.handler.removeCallbacks(next);
+        ev.handler.removeCallbacks(hideLabel);
+    }
+
+    private void say(String s) {
+        if (label == null || s == null) return;
+        ev.handler.removeCallbacks(hideLabel);
+        label.animate().cancel();
+        label.setText(s);
+        label.setAlpha(1f);
+        ev.handler.postDelayed(hideLabel, 2200);
+    }
+
+    /** Hazır görsellerin adı; yüklenen fotoğrafta yoktur */
+    private static String nameOf(String id) {
+        for (Object[] x : DuvarKagidi.TABLOLAR) if (x[0].equals(id)) return (String) x[1];
+        for (Object[] x : DuvarKagidi.WALLS) if (x[0].equals(id)) return (String) x[1];
+        return null;
     }
 
     /** Resmi ve çerçeveyi arka planda birleştirir, hazır olunca ekrana koyar. */
-    private void paint(final Runnable then) {
+    private void paint(final int fadeMs, final Runnable then) {
         final Tablo mine = tablo;
         final int no = ++paintNo;
         final int type = frame();
@@ -134,14 +168,14 @@ final class TabloModu extends Bolum {
             final Bitmap ready = made;
             ev.handler.post(() -> {
                 if (ready == null || mine == null || tablo != mine || no != paintNo) return;
-                mine.koy(ready);
+                mine.koy(ready, fadeMs);
                 if (then != null) then.run();
             });
         });
     }
 
-    private void repaint() {
-        paint(() -> tablo.setAlpha(1f));
+    private void repaint(int fadeMs) {
+        paint(fadeMs, () -> tablo.setAlpha(1f));
     }
 
     /** Sol ve sağ çerçeveyi, yukarı ve aşağı seçilen görseller arasında resmi değiştirir. */
@@ -152,12 +186,15 @@ final class TabloModu extends Bolum {
             int n = Tablo.CERCEVE.length;
             int to = (frame() + (k == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1) + n) % n;
             ev.prefs.edit().putInt(KEY_FRAME, to).apply();
-            repaint();
-            toast(Tablo.CERCEVE[to].ad);
+            say(Tablo.CERCEVE[to].ad);
+            repaint(350);
             return true;
         }
         if ((k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN) && arts().size() > 1) {
-            if (fresh) stepArt(k == KeyEvent.KEYCODE_DPAD_UP ? -1 : 1);
+            if (fresh) {
+                stepArt(k == KeyEvent.KEYCODE_DPAD_UP ? -1 : 1);
+                say(nameOf(art()));
+            }
             return true;
         }
         return false;
@@ -167,18 +204,26 @@ final class TabloModu extends Bolum {
         List<String> l = arts();
         if (tablo == null || l.size() < 2) return;
         ev.prefs.edit().putString(KEY_NOW, l.get((l.indexOf(art()) + step + l.size()) % l.size())).apply();
-        repaint();
+        repaint(900);
         scheduleNext();
     }
 
     /** Arka plan değişti; tablo arka planı gösteriyorsa o da değişir. */
     void wallpaperChanged() {
-        if (tablo != null && arts().isEmpty()) repaint();
+        if (tablo != null && arts().isEmpty()) repaint(1200);
     }
 
     private static int after(int[] all, int now) {
         for (int i = 0; i < all.length; i++) if (all[i] == now) return all[(i + 1) % all.length];
         return all[0];
+    }
+
+    /** Saat ekranı ile tablonun sırasını kendi süreleriyle anlatır. İkisi de son tuştan başlayarak sayılır. */
+    private String order() {
+        int clock = ev.prefs.getInt(BostaEkrani.KEY_IDLE_MIN, BostaEkrani.IDLE_DEFAULT), art = minutesSet();
+        if (art == 0) return "Tablo kendiliğinden açılmaz.";
+        if (clock > 0 && clock < art) return minutes(clock) + " sonra saat ekranı, " + minutes(art) + " sonra tablo gelir.";
+        return minutes(art) + " dokunulmazsa tablo gelir.";
     }
 
     void showSettings() {
@@ -187,7 +232,7 @@ final class TabloModu extends Bolum {
 
     private void showSettings(int focus) {
         LinearLayout list = ev.yanPanel.openPanel("Tablo modu",
-                "Tablo açıkken sol ve sağ tuşları çerçeveyi, yukarı ve aşağı tuşları resmi değiştirir.");
+                order() + " Tablo açıkken sol ve sağ çerçeveyi, yukarı ve aşağı resmi değiştirir.");
         ev.yanPanel.panelBack = ev.ayarlar::showSettings;
         list.addView(panelRow(ev.getDrawable(R.drawable.ios_cal), true, "Şimdi göster", () -> {
             ev.yanPanel.closePanel();

@@ -50,6 +50,20 @@ final class DuvarKagidi extends Bolum {
             {"yildiz_cicegi", "Yıldız çiçeği", R.drawable.duvar_yildiz_cicegi, R.drawable.kucuk_yildiz_cicegi},
     };
 
+    /** Yalnız tablo modunda seçilen ünlü tablolar. Telif süreleri dolmuştur, kaynakları README'de. */
+    static final Object[][] TABLOLAR = {
+            {"t_mona", "Mona Lisa, Leonardo da Vinci", R.drawable.tablo_mona, R.drawable.tablok_mona},
+            {"t_yildizli", "Yıldızlı Gece, Vincent van Gogh", R.drawable.tablo_yildizli, R.drawable.tablok_yildizli},
+            {"t_inci", "İnci Küpeli Kız, Johannes Vermeer", R.drawable.tablo_inci, R.drawable.tablok_inci},
+            {"t_kaplumbaga", "Kaplumbağa Terbiyecisi, Osman Hamdi Bey", R.drawable.tablo_kaplumbaga, R.drawable.tablok_kaplumbaga},
+            {"t_yemek", "Son Akşam Yemeği, Leonardo da Vinci", R.drawable.tablo_yemek, R.drawable.tablok_yemek},
+            {"t_dalga", "Kanagawa'nın Büyük Dalgası, Hokusai", R.drawable.tablo_dalga, R.drawable.tablok_dalga},
+            {"t_ciglik", "Çığlık, Edvard Munch", R.drawable.tablo_ciglik, R.drawable.tablok_ciglik},
+            {"t_opucuk", "Öpücük, Gustav Klimt", R.drawable.tablo_opucuk, R.drawable.tablok_opucuk},
+            {"t_gece", "Gece Devriyesi, Rembrandt", R.drawable.tablo_gece, R.drawable.tablok_gece},
+            {"t_izlenim", "İzlenim: Gün Doğumu, Claude Monet", R.drawable.tablo_izlenim, R.drawable.tablok_izlenim},
+    };
+
     ImageView wallpaper;
     private String wallShown = "";
     /** Panellerin rengi: ekrandaki fotoğrafın koyultulmuş ortalaması. */
@@ -143,6 +157,7 @@ final class DuvarKagidi extends Bolum {
         File file = id.startsWith(FILE_PREFIX) ? Fotograflar.dosya(ev, id.substring(FILE_PREFIX.length())) : null;
         int res = R.drawable.wall_night;
         for (Object[] x : WALLS) if (x[0].equals(id)) res = (Integer) x[2];
+        for (Object[] x : TABLOLAR) if (x[0].equals(id)) res = (Integer) x[2];
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inScaled = false;
         o.inJustDecodeBounds = true;
@@ -194,6 +209,7 @@ final class DuvarKagidi extends Bolum {
     /** Seçilenlerden duranlar; silinmiş fotoğraflar kendiliğinden düşer. */
     List<String> existing(Set<String> p) {
         List<String> l = new ArrayList<>();
+        for (Object[] w : TABLOLAR) if (p.contains((String) w[0])) l.add((String) w[0]);
         for (String f : Fotograflar.listele(ev)) if (p.contains(FILE_PREFIX + f)) l.add(FILE_PREFIX + f);
         if (p.contains("")) l.add("");
         for (Object[] w : WALLS) if (p.contains((String) w[0])) l.add((String) w[0]);
