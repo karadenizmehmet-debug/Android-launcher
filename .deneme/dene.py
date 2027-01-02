@@ -1,5 +1,5 @@
 import urllib.request,urllib.parse,json,io,subprocess,time
-subprocess.run('pip install -q pillow',shell=True)
+import sys;print(subprocess.run([sys.executable,'-m','pip','install','-q','--break-system-packages','--target','/tmp/pil','pillow'],capture_output=True,text=True).stderr[-300:]);sys.path.insert(0,'/tmp/pil')
 from PIL import Image
 Image.MAX_IMAGE_PIXELS=None
 UA={'User-Agent':'KLauncherBuild/1.0 (https://github.com/karadenizmehmet-debug/Android-launcher)'}
