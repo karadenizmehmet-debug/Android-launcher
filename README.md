@@ -1,4 +1,4 @@
-# K Launcher v4.5
+# K Launcher v4.6
 
 Philips Android TV için sade ana ekran (launcher). TV kumandasıyla yönetilir.
 
@@ -30,7 +30,7 @@ Mehmet Karadeniz, 2026-2027
 - **Home'da susarsa sürdür:** kutucukta OK'a uzun bas. Açıkken Home'a basınca ana ekran müzik uygulamasının üstünde açılır, uygulama durmaz (YouTube Music'te baştan açık). Home tuşu hizmeti açık olmalı
 - **Radyo:** saatin sağında tek, küçük bir düğme. OK çalar ve kart olarak büyür, kapatınca yeniden küçülür. Uzun basınca ya da karttaki Değiştir ile radyo seçilir. Liste [radio-browser.info](https://www.radio-browser.info/) rehberinden gelir. Yayınların bir kısmı `http` olduğu için şifresiz bağlantıya izin verilir
 - **Boşta ekranı:** kumandaya dokunulmazsa (3 dakika) yalnız duvar kâğıdı, saat, hava ve çalan şarkı kalır. Süre sağ üstteki Ayarlar'dan değişir
-- **Tablo modu:** kumandaya dokunulmazsa (10 dakika) saat da gider, TV çerçeveli bir tablo gibi durur. 12 çerçeve, gerçek boyut ya da ekrana sığdırma, arka plandan ayrı seçilen ve sırayla değişen görseller. Tablo açıkken sol ve sağ çerçeveyi, yukarı ve aşağı resmi değiştirir. En çok 4 saat ekranı açık tutar, sonra TV kendi ayarına döner. Çerçeveler `araclar/cerceve` betikleriyle Blender'da çizildi
+- **Tablo modu:** önce saat ekranı (Boşta ekranı süresi), sonra tablo gelir. Kumandaya dokunulmazsa (10 dakika) saat da gider, TV çerçeveli bir tablo gibi durur. 12 çerçeve, gerçek boyut ya da ekrana sığdırma, arka plandan ayrı seçilen ve sırayla değişen görseller. Tablo açıkken sol ve sağ çerçeveyi, yukarı ve aşağı resmi değiştirir. En çok 4 saat ekranı açık tutar, sonra TV kendi ayarına döner. Çerçeveler `araclar/cerceve` betikleriyle Blender'da çizildi
 - **Hava durumu:** Akşehir, yarım saatte bir. Üstünde OK'a basınca saatlik ve 5 günlük tahmin açılır. Veri: [Open-Meteo](https://open-meteo.com/) (CC BY 4.0)
 - **Uygulama kilidi:** kutucukta OK'a uzun bas > PIN ile kilitle. Uygulama bu ekrandan yalnızca 4 haneli PIN'le açılır.
   PIN unutulursa uygulamanın verileri TV ayarlarından silinir (kutucuk seçimleri ve yüklenen fotoğraflar da gider)
@@ -50,6 +50,21 @@ Görseller [elementary/wallpapers](https://github.com/elementary/wallpapers) der
 | Kumul | David Emrich | Unsplash |
 | Eğrelti otu | Nick Cooper | Unsplash |
 | Yıldız çiçeği | Tj Holowaychuk | Unsplash |
+
+### Ünlü tablolar
+
+Yalnız tablo modunda seçilir. Hepsi kamu malı (Public domain), kaynak Wikimedia Commons:
+
+- Mona Lisa, Leonardo da Vinci: `Mona Lisa, by Leonardo da Vinci, from C2RMF retouched.jpg`
+- Yıldızlı Gece, Vincent van Gogh: `Van Gogh - Starry Night - Google Art Project.jpg`
+- İnci Küpeli Kız, Johannes Vermeer: `1665 Girl with a Pearl Earring.jpg`
+- Kaplumbağa Terbiyecisi, Osman Hamdi Bey: `Osman Hamdi Bey - The Tortoise Trainer - Google Art Project.jpg`
+- Son Akşam Yemeği, Leonardo da Vinci: `The Last Supper - Leonardo Da Vinci - High Resolution 32x16.jpg`
+- Kanagawa'nın Büyük Dalgası, Hokusai: `Tsunami by hokusai 19th century.jpg`
+- Çığlık, Edvard Munch: `Edvard Munch, 1893, The Scream, oil, tempera and pastel on cardboard, 91 x 73 cm, National Gallery of Norway.jpg`
+- Öpücük, Gustav Klimt: `The Kiss - Gustav Klimt - Google Cultural Institute.jpg`
+- Gece Devriyesi, Rembrandt: `The Night Watch - HD.jpg`
+- İzlenim: Gün Doğumu, Claude Monet: `Monet - Impression, Sunrise.jpg`
 
 ## Derleme
 `main` dalına her push'ta GitHub Actions APK derler (~3 dk).
