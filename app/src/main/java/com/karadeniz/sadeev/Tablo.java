@@ -66,7 +66,7 @@ final class Tablo extends View {
     }
 
     /** Yeni tablo eskisinin üstünde yavaşça belirir. */
-    void koy(Bitmap b) {
+    void koy(Bitmap b, int sure) {
         if (anim != null) anim.cancel();
         eski = sahne;
         sahne = b;
@@ -75,7 +75,7 @@ final class Tablo extends View {
         if (eski == null) return;
         gecis = 0f;
         anim = ValueAnimator.ofFloat(0f, 1f);
-        anim.setDuration(1200);
+        anim.setDuration(sure);
         anim.addUpdateListener(v -> {
             gecis = (float) v.getAnimatedValue();
             if (gecis == 1f) eski = null;

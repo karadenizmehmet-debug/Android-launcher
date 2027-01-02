@@ -1,36 +1,60 @@
-import urllib.request,urllib.parse,json,io,subprocess,time
-import sys;print(subprocess.run([sys.executable,'-m','pip','install','-q','--break-system-packages','--target','/tmp/pil','pillow'],capture_output=True,text=True).stderr[-300:]);sys.path.insert(0,'/tmp/pil')
-from PIL import Image
-Image.MAX_IMAGE_PIXELS=None
-UA={'User-Agent':'KLauncherBuild/1.0 (https://github.com/karadenizmehmet-debug/Android-launcher)'}
-L={
-'mona':['Mona Lisa, by Leonardo da Vinci, from C2RMF retouched.jpg'],
-'yildizli':['Van Gogh - Starry Night - Google Art Project.jpg'],
-'inci':['1665 Girl with a Pearl Earring.jpg','Meisje met de parel.jpg','Johannes Vermeer (1632-1675) - The Girl With The Pearl Earring (1665).jpg'],
-'ciglik':['Edvard Munch, 1893, The Scream, oil, tempera and pastel on cardboard, 91 x 73 cm, National Gallery of Norway.jpg','The Scream.jpg'],
-'dalga':['Tsunami by hokusai 19th century.jpg','Great Wave off Kanagawa2.jpg'],
-'opucuk':['The Kiss - Gustav Klimt - Google Cultural Institute.jpg','Gustav Klimt 016.jpg'],
-'gece':['The Night Watch - HD.jpg','La ronda de noche, por Rembrandt van Rijn.jpg'],
-'yemek':['The Last Supper - Leonardo Da Vinci - High Resolution 32x16.jpg','Última Cena - Da Vinci 5.jpg','Leonardo da Vinci (1452-1519) - The Last Supper (1495-1498).jpg'],
-'izlenim':['Monet - Impression, Sunrise.jpg','Claude Monet, Impression, soleil levant.jpg'],
-'kaplumbaga':['Osman Hamdi Bey - The Tortoise Trainer - Google Art Project.jpg','Osman Hamdi Bey - The Tortoise Trainer - WGA.jpg','The Tortoise Trainer (Kaplumbağa Terbiyecisi) by Osman Hamdi Bey (1906).jpg'],
-}
-def al(u):
-    for i in range(4):
-        try: return urllib.request.urlopen(urllib.request.Request(u,headers=UA),timeout=180).read()
-        except Exception as e: h=e;time.sleep(6*(i+1))
-    raise h
-def api(**q):
-    q.update(action='query',format='json',formatversion=2);return json.loads(al('https://commons.wikimedia.org/w/api.php?'+urllib.parse.urlencode(q)))
-for k,ad in L.items():
-    ok=False
-    for a in ad:
-        try:
-            p=api(titles='File:'+a,prop='imageinfo',iiprop='url|size|extmetadata',iiurlwidth=3840)['query']['pages'][0]
-            if 'imageinfo' not in p: print(k,'yok',a);continue
-            i=p['imageinfo'][0];m=i['extmetadata'];u=i['thumburl'] if i['width']>3840 else i['url']
-            im=Image.open(io.BytesIO(al(u))).convert('RGB');im.thumbnail((2600,2600),Image.LANCZOS);im.save(f'cikti/{k}.png.jpg',quality=95)
-            print(k,i['width'],i['height'],im.size,m.get('LicenseShortName',{}).get('value'),'|',a,flush=True);ok=True;break
-        except Exception as e: print(k,a,repr(e),flush=True)
-    if not ok:
-        r=api(list='search',srnamespace=6,srlimit=8,srsearch={'kaplumbaga':'Osman Hamdi Bey Tortoise Trainer','yemek':'Last Supper Leonardo da Vinci','inci':'Girl with a Pearl Earring Vermeer','izlenim':'Monet Impression Sunrise'}.get(k,k+' painting'));print([x['title'] for x in r['query']['search']])
+import subprocess,time,re,os,struct
+A='com.karadeniz.sadeev';no=0
+def sh(c,**k): return subprocess.run(['adb','shell',c],capture_output=True,text=True,**k).stdout
+def k(*x):
+    for i in x: sh(f'input keyevent {i}');time.sleep(.5)
+def g(ad):
+    global no;no+=1;time.sleep(1.5)
+    open(f'cikti/{no:02d}-{ad}.png','wb').write(subprocess.run(['adb','exec-out','screencap','-p'],capture_output=True).stdout)
+def dok():
+    for _ in range(4):
+        sh('uiautomator dump /sdcard/u.xml');x=sh('cat /sdcard/u.xml')
+        if '<node' in x:return x
+        time.sleep(1)
+    return ''
+def bas(yazi,uzun=False):
+    x=dok()
+    for n in re.findall(r'<node [^>]*>',x):
+        t=re.search(r' text="([^"]*)"',n)[1].replace('&apos;',"'");c=re.search(r'content-desc="([^"]*)"',n)[1]
+        if t.startswith(yazi) or c.startswith(yazi):
+            a=list(map(int,re.findall(r'\d+',re.search(r'bounds="([^"]*)"',n)[1])));X,Y=(a[0]+a[2])//2,(a[1]+a[3])//2
+            sh(f'input swipe {X} {Y} {X} {Y} 900' if uzun else f'input tap {X} {Y}');time.sleep(1);print('tamam',yazi);return
+    print('YOK',yazi,re.findall(r' text="([^"]+)"',x))
+def ac(): sh(f'am start -n {A}/.MainActivity');time.sleep(4)
+def yaz(p):
+    for c in p:k(7+int(c))
+    time.sleep(.6)
+sh('settings put global window_animation_scale 1')
+
+def odak():
+    x=dok();n=[q for q in re.findall(r'<node [^>]*>',x) if 'focused="true"' in q]
+    print('odak',[(re.search(r'content-desc="([^"]*)"',q)[1],re.search(r' text="([^"]*)"',q)[1]) for q in n])
+S='com.karadeniz.sadeev'
+
+
+
+
+
+
+def med(ad): print(ad,re.findall(r'state=PlaybackState \{state=(\d)|description=([^\n]*)',sh('dumpsys media_session'))[:4],'acik:',sh('dumpsys activity services com.karadeniz.sadeev | grep -c RadyoCalar').strip())
+
+
+
+
+
+
+
+
+
+
+def iz(ad): g(ad);print(ad,re.findall(r' text="([^"]+)"',dok())[:14])
+ac();time.sleep(6);bas('Ayarlar');bas('Tablo modu');bas('Görseller');g('secim')
+for x in (220,500,780,1060,1340,1620): sh(f'input tap {x} 920');time.sleep(.8)
+g('secildi');bas('Bitti');bas('Başlama');
+for _ in range(4): bas('Başlama')
+g('menu');bas('Şimdi');time.sleep(5);g('t0');k(22);k(22);sh('input keyevent 22 22 22')
+open('cikti/hizli.png','wb').write(subprocess.run(['adb','exec-out','screencap','-p'],capture_output=True).stdout)
+for a in range(6): k(20);time.sleep(1);g('t%d'%(a+1))
+k(4);k(4);time.sleep(1);bas('Ayarlar');bas('Boşta');bas('1 dakika');k(4);k(4);k(4);k(20)
+time.sleep(64);g('dk1');time.sleep(62);g('dk2');k(4);time.sleep(1);bas('Ayarlar');bas('Tablo modu');g('sira')
+print('COKME',sh('logcat -d | grep -A12 "FATAL EXCEPTION"'))
